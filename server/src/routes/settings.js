@@ -27,6 +27,7 @@ import { testChannel, CHANNEL_TYPES } from '../services/notify.js';
 import { testMediaServer } from '../services/mediaServer.js';
 import { runNetworkTest } from '../services/nettest.js';
 import { previewNaming, TOKEN_HELP } from '../lib/naming.js';
+import { DEFAULT_PROMPT as DEFAULT_AI_PROMPT } from '../lib/aiPrompt.js';
 import { log } from '../lib/logger.js';
 
 export const authRouter = Router();
@@ -254,6 +255,7 @@ settingsRouter.get('/presets', (req, res) => {
     defaultFilters: DEFAULT_FILTERS,
     tokens: TOKEN_HELP,
     channels: CHANNEL_TYPES,
+    aiPrompt: DEFAULT_AI_PROMPT,
   });
 });
 

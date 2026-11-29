@@ -136,7 +136,7 @@ export default function Settings() {
             <TmdbTab settings={settings} setField={setField} persist={persist} saving={saving} />
           ) : null}
           {tab === 'ai' ? (
-            <AiTab settings={settings} setField={setField} persist={persist} saving={saving} />
+            <AiTab settings={settings} setField={setField} persist={persist} saving={saving} presets={presets} />
           ) : null}
           {tab === 'naming' ? (
             <NamingTab
@@ -387,7 +387,7 @@ function TmdbTab({ settings, setField, persist, saving }) {
 }
 
 /* ------------------------------ AI ------------------------------ */
-function AiTab({ settings, setField, persist, saving }) {
+function AiTab({ settings, setField, persist, saving, presets }) {
   const a = settings.ai;
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState(null);
@@ -507,17 +507,25 @@ function AiTab({ settings, setField, persist, saving }) {
             </Field>
           </div>
           <Field
-            label="自定义提示词（可选）"
-            hint="留空则使用内置提示词。可用变量：文件名会自动附加在提示词之后。"
+            label="补充要求（可选）"
+            hint="内置提示词已把输出格式固化（小模型靠示例才守规矩），这里只追加你的特殊要求；留空则完全使用内置提示词。"
           >
             <Textarea
               rows={4}
               value={a.prompt}
               onChange={(e) => setField('ai', 'prompt', e.target.value)}
               onBlur={() => persist('ai')}
-              placeholder="例如：这是一个日本动画资源，请特别注意季数与集数，组名部分不要作为标题。"
+              placeholder="例如：日文标题统一转罗马字；OVA 与剧场版按 movie 处理；发布组名不要作为标题。"
             />
           </Field>
+          <details className="rounded-[10px] bg-black/[0.025] px-3 py-2">
+            <summary className="cursor-pointer select-none text-[11.5px] font-medium text-ink-500">
+              查看内置提示词（针对本地小模型优化）
+            </summary>
+            <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words mono text-[10.5px] leading-relaxed text-ink-400">
+              {presets?.aiPrompt || ''}
+            </pre>
+          </details>
         </div>
       </Card>
 
