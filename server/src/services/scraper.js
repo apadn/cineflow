@@ -97,7 +97,7 @@ function buildQueries(media) {
 /** 多策略匹配，返回 {best, tried} */
 async function findMatch(media, minConfidence) {
   const order = [...new Set([media.mediaType, media.mediaType === 'tv' ? 'movie' : 'tv'])];
-  const queries = buildQueries(media);
+  const queries = buildQueries(media).slice(0, 4);
   const tried = [];
   let best = null;
 

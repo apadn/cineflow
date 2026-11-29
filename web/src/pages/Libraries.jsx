@@ -204,7 +204,7 @@ export default function Libraries() {
         <div className="flex items-center justify-between px-4 pt-4">
           <SectionHeader
             title="媒体库目标"
-            desc="刮削完成后按类型转移到对应目录（类似 NAStools 的路径映射）"
+            desc="刮削完成后按类型转移到对应目录"
             className="mb-0"
           />
           <Button variant="ghost" icon={FolderPlus} onClick={() => setLibModal(true)}>

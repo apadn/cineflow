@@ -26,6 +26,60 @@
 
 ---
 
+## 离线镜像部署（NAS 推荐）
+
+发布页有两个包，别拿错：
+
+| 文件 | 用途 |
+| --- | --- |
+| `cineflow-image-1.1.0-amd64.tar` | **Docker 镜像包**（linux/amd64），x86-64 NAS 直接导入 |
+| `cineflow-1.1.0.tar.gz` | 源码包，需联网 `docker compose up -d --build` |
+
+在 NAS 的「导入镜像」里选源码包会提示「文件格式无效」——源码包不是镜像，导入入口不认它。
+
+```bash
+# 1. 下载镜像包到 NAS
+docker load -i cineflow-image-1.1.0-amd64.tar
+docker images | grep cineflow           # 应看到 cineflow:1.1.0 和 cineflow:latest
+
+# 2. 写 docker-compose.yml（注意用 image，不要写 build）
+# 3. 启动
+docker compose up -d
+
+# 4. 打开 http://<NAS-IP>:8266，先初始化管理员账号
+```
+
+最小 `docker-compose.yml`：
+
+```yaml
+services:
+  cineflow:
+    image: cineflow:1.1.0
+    container_name: cineflow
+    restart: unless-stopped
+    ports:
+      - "8266:8266"
+    environment:
+      - TZ=Asia/Shanghai
+      - PUID=1026        # 群晖常见 1026，其他机型用 id 用户名 查
+      - PGID=100
+    volumes:
+      - ./config:/data
+      - /volume1/downloads:/downloads
+      - /volume1/media/movies:/media/movies
+      - /volume1/media/tv:/media/tv
+```
+
+图形界面：DSM 7.x 的 Container Manager →「映像 → 导入」选这个 tar，创建容器时映射 8266 并挂载上述目录。
+
+> 镜像包同时带 `cineflow:1.1.0` 和 `cineflow:latest` 两个标签，compose 里写哪个都行。
+> 但如果写了 `build:`，会去找源码重新构建，离线镜像就白下了。
+
+> 发版打包用 `npm run pack:image`（自动打 `latest` 并显式导出双标签）。
+> 注意 `docker save` 只保存**传入的标签**，漏传的话包里就只有版本标签。
+
+---
+
 ## 快速开始（Docker）
 
 ```bash
@@ -49,7 +103,7 @@ docker build \
   --build-arg NPM_REGISTRY=https://registry.npmmirror.com \
   --build-arg NPM_MIRROR=https://registry.npmmirror.com/-/binary \
   --build-arg APT_MIRROR=mirrors.aliyun.com \
-  -t cineflow:1.0.0 .
+  -t cineflow:1.1.0 .
 ```
 
 - `NODE_IMAGE` 换前缀即可（`dockerpull.org`、`hub.rat.dev` 同理）
@@ -143,10 +197,33 @@ ollama serve && ollama pull qwen2.5:7b
 模型只需做一件事：把文件名解析成
 
 ```json
-{"title":"","year":null,"mediaType":"movie","season":null,"episode":null,"episodeTitle":null,"confidence":0.9}
+{"title":"","titleAlt":null,"year":null,"mediaType":"movie","season":null,"episode":null,"confidence":0.9}
 ```
 
-失败或超时会自动回退到内置解析器，不影响主流程。
+**模型建议**：本地跑推荐 3B 以上的 Instruct 模型（Qwen2.5-3B / 7B、Llama-3.1-8B）。
+Base 模型和 1B 级别的模型经常不守 JSON 格式，虽然解析侧能兜住，但准确率会明显下降。
+
+### 提示词与输出容错
+
+内置提示词针对本地小模型做了裁剪：只留 6 条核心规则 + 3 个短示例，把输出格式写死在示例里。
+设置页可以展开查看全文；**自定义提示词是追加在内置提示词之后，而不是替换** —— 格式约束一旦丢掉，
+小模型基本必然跑偏。
+
+解析侧不指望模型守规矩，四层兜底：
+
+1. 标准 JSON
+2. 从夹杂解释的文本里截取括号平衡的对象
+3. 修复常见变形后重试（单引号键值、尾逗号、中文引号、无引号键名、代码块包裹）
+4. 逐行 `key: value`
+
+拿到结果后还会做标题规范化：剔除 `(www.xxx.com)` 这类站点水印、书名号，以及点号/下划线分隔。
+`黑岛.Island.of.Greed` 会被还原成 `黑岛 Island of Greed`，再拆成中英两个查询去搜 TMDB；
+不处理这类输出会直接搜不到片。
+
+`titleAlt` 专供二次检索：中英文都出现时 `title` 存中文名、`titleAlt` 存英文名，
+中文匹配不到会自动用英文名重搜。
+
+失败或超时会自动回退到内置启发式解析，不影响主流程。
 
 ---
 
