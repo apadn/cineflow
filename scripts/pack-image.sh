@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 VERSION=${1:-$(node -p "require('./package.json').version")}
-IMAGE=${IMAGE_NAME:-cineflow}
+IMAGE=${IMAGE_NAME:-ghcr.io/apadn/cineflow}
 OUT="dist/cineflow-image-${VERSION}-amd64.tar"
 
 mkdir -p dist

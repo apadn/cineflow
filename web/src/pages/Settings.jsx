@@ -352,7 +352,7 @@ function TmdbTab({ settings, setField, persist, saving }) {
                   className="font-mono text-[11.5px]"
                 />
               </Field>
-              <Field label="图片 Base URL">
+              <Field label="图片 Base URL" hint="填到 /t/p 即可，尺寸由程序自动拼接；默认 https://image.tmdb.org/t/p">
                 <Input
                   value={t.imageBase}
                   onChange={(e) => setField('tmdb', 'imageBase', e.target.value)}

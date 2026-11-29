@@ -17,7 +17,7 @@ import {
   pathExists,
 } from './transfer.js';
 import { buildMovieNfo, buildEpisodeNfo, buildTvShowNfo, writeNfo } from './nfo.js';
-import { notify } from './notify.js';
+import { notify, buildDoneNotify } from './notify.js';
 
 const IMAGE_SIZES = { poster: 'w780', fanart: 'w1280', thumb: 'w1280', logo: 'w500', still: 'w500' };
 
@@ -455,14 +455,14 @@ export async function processTask(taskId, { override = null } = {}) {
     log.info(`刮削完成：${task.source_name} → ${destPath}`);
 
     if (s.notify.on.done) {
-      notify({
-        title: '刮削完成',
-        body: `${details.title}${details.year ? ` (${details.year})` : ''}${
-          details.mediaType === 'tv' ? ` · S${String(media.season || 1).padStart(2, '0')}E${String(media.episode || 1).padStart(2, '0')}` : ''
-        }`,
-        level: 'success',
-        task: getTask(taskId),
-      });
+      let fileSize = 0;
+      try {
+        fileSize = fs.statSync(destPath).size;
+      } catch {
+        fileSize = 0;
+      }
+      const n = buildDoneNotify({ details, media, size: fileSize });
+      notify({ title: n.title, body: n.body, level: 'success' });
     }
     broadcast('stats', summary());
     return { ok: true, destPath };

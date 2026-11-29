@@ -71,7 +71,7 @@ export const DEFAULTS = {
   tmdb: {
     apiKey: '',
     baseUrl: 'https://api.themoviedb.org/3',
-    imageBase: 'https://image.tmdb.org/t/p/original',
+    imageBase: 'https://image.tmdb.org/t/p',
     language: 'zh-CN',
     fallbackLanguage: 'en-US',
     minConfidence: 0.62,
@@ -175,6 +175,13 @@ export function loadSettings() {
   if (!merged.security.passwordHash && merged.security.authEnabled === false) {
     merged.security.authEnabled = true;
     setSettingRow('security', merged.security);
+  }
+  // 迁移：旧版默认把图片 Base URL 写成 `.../t/p/original`，再拼尺寸段会得到
+  // `.../t/p/original/w780/xxx.jpg` → CDN 返回 404，海报/背景图全部下载失败。
+  const imgBase = String(merged.tmdb?.imageBase || '');
+  if (/\/(?:original|w\d+|h\d+)\/?$/i.test(imgBase)) {
+    merged.tmdb.imageBase = imgBase.replace(/\/+$/, '').replace(/\/(?:original|w\d+|h\d+)$/i, '');
+    setSettingRow('tmdb', merged.tmdb);
   }
   return merged;
 }

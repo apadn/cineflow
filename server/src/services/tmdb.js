@@ -201,10 +201,31 @@ export async function getEpisode(tmdbId, season, episode, { language } = {}) {
 
 /* ------------------------------- 图片 ------------------------------- */
 
+/** 图片根地址：兼容用户填 `.../t/p`、`.../t/p/original`、`.../t/p/w500` */
+export function imageRoot() {
+  const raw = (settings().tmdb.imageBase || 'https://image.tmdb.org/t/p').trim().replace(/\/+$/, '');
+  return raw.replace(/\/(?:original|w\d+|h\d+)$/i, '');
+}
+
 export function imageUrl(filePath, size = 'original') {
   if (!filePath) return null;
-  const base = settings().tmdb.imageBase.replace(/\/+$/, '');
-  return `${base}/${size}${filePath.startsWith('/') ? '' : '/'}${filePath}`;
+  return `${imageRoot()}/${size || 'original'}${filePath.startsWith('/') ? '' : '/'}${filePath}`;
+}
+
+/** 取一个真实存在的图片路径作探针（CDN 的目录地址恒 404，不能用来判断可达性） */
+export async function probeImagePath() {
+  const c = settings().tmdb;
+  const base = (c.baseUrl || 'https://api.themoviedb.org/3').replace(/\/+$/, '');
+  const url = isBearer(c.apiKey)
+    ? `${base}/movie/550`
+    : `${base}/movie/550?api_key=${encodeURIComponent(c.apiKey || '')}`;
+  try {
+    const data = await requestJson(url, { scope: 'tmdb', timeoutMs: 12000 });
+    if (data?.poster_path) return data.poster_path;
+  } catch {
+    /* 取不到就用内置样例，仅用于连通性探测 */
+  }
+  return '/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg';
 }
 
 function pickImage(list, { preferLanguage = 'zh', preferRatio } = {}) {
@@ -261,7 +282,7 @@ export async function testTmdb() {
     : `${base}/configuration?api_key=${encodeURIComponent(c.apiKey || '')}`;
   const headers = isBearer(c.apiKey) ? { Authorization: `Bearer ${c.apiKey}` } : {};
   const r = await testUrl(url, { scope, timeoutMs: 12000, expectJson: true });
-  const imgTest = await testUrl(`${c.imageBase.replace(/\/+$/, '')}/w92/`, {
+  const imgTest = await testUrl(imageUrl(await probeImagePath(), 'w92'), {
     scope,
     timeoutMs: 12000,
   });
