@@ -33,7 +33,7 @@
 ```bash
 # 1. 下载镜像包到 NAS
 docker load -i cineflow-image-1.2.2-amd64.tar
-docker images | grep cineflow           # 应看到 ghcr.io/apadn/cineflow:1.2.2 和 ghcr.io/apadn/cineflow:latest
+docker images | grep cineflow
 
 # 2. 写 docker-compose.yml（注意用 image，不要写 build）
 # 3. 启动
@@ -65,7 +65,7 @@ services:
 
 图形界面：DSM 7.x 的 Container Manager →「映像 → 导入」选这个 tar，创建容器时映射 8266 并挂载上述目录。
 
-> 镜像包同时带 `ghcr.io/apadn/cineflow:1.2.2` 和 `ghcr.io/apadn/cineflow:latest` 两个标签，compose 里写哪个都行。
+> 镜像包里带 `1.2.2` 和 `latest` 两个标签，compose 写哪个都行。
 > 但如果写了 `build:`，会去找源码重新构建，离线镜像就白下了。
 
 > 发版打包用 `npm run pack:image`（自动打 `latest` 并显式导出双标签）。
