@@ -54,23 +54,24 @@ export function formatSize(bytes) {
   return `${text} ${units[i]}`;
 }
 
-export function qualityText(specs = {}) {
-  const parts = [specs.resolution, specs.videoFormat, specs.videoCodec, specs.hdr].filter(Boolean);
+export function qualityText(specs = {}, resolution = '') {
+  const parts = [resolution || specs.resolution, specs.videoFormat, specs.videoCodec, specs.hdr].filter(Boolean);
   return parts.length ? parts.join(' ') : '未知';
 }
 
-/** 入库通知：主题「片名-已入库」，正文只放类别/评分/大小/质量 */
-export function buildDoneNotify({ details, media, size }) {
+/** 入库通知：主题「片名（年份）已入库」，正文只放类别/评分/大小/质量 */
+export function buildDoneNotify({ details, media, size, resolution = '' }) {
   const isTv = details.mediaType === 'tv';
+  const year = details.year ? `（${details.year}）` : '';
   const ep = isTv
-    ? ` S${String(media.season || 1).padStart(2, '0')}E${String(media.episode || 1).padStart(2, '0')}`
+    ? `S${String(media.season || 1).padStart(2, '0')}E${String(media.episode || 1).padStart(2, '0')} `
     : '';
-  const title = `${details.title}${ep}-已入库`;
+  const title = `${details.title}${year}${ep}已入库`;
   const lines = [
     `类别：${(details.genres || []).join(' / ') || '未知'}`,
     `评分：${details.rating ? Number(details.rating).toFixed(1) : '暂无'}`,
     `大小：${formatSize(size)}`,
-    `质量：${qualityText(media.specs)}`,
+    `质量：${qualityText(media.specs, resolution)}`,
   ];
   return { title, body: lines.join('\n') };
 }

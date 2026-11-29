@@ -28,12 +28,12 @@
 
 ## 离线镜像部署（NAS 推荐）
 
-发布页只有 `cineflow-image-1.2.1-amd64.tar` 一个文件：linux/amd64 的 Docker 镜像包，x86-64 NAS 直接导入。
+发布页只有 `cineflow-image-1.2.2-amd64.tar` 一个文件：linux/amd64 的 Docker 镜像包，x86-64 NAS 直接导入。
 
 ```bash
 # 1. 下载镜像包到 NAS
-docker load -i cineflow-image-1.2.1-amd64.tar
-docker images | grep cineflow           # 应看到 ghcr.io/apadn/cineflow:1.2.1 和 ghcr.io/apadn/cineflow:latest
+docker load -i cineflow-image-1.2.2-amd64.tar
+docker images | grep cineflow           # 应看到 ghcr.io/apadn/cineflow:1.2.2 和 ghcr.io/apadn/cineflow:latest
 
 # 2. 写 docker-compose.yml（注意用 image，不要写 build）
 # 3. 启动
@@ -47,7 +47,7 @@ docker compose up -d
 ```yaml
 services:
   cineflow:
-    image: ghcr.io/apadn/cineflow:1.2.1
+    image: ghcr.io/apadn/cineflow:1.2.2
     container_name: cineflow
     restart: unless-stopped
     ports:
@@ -65,7 +65,7 @@ services:
 
 图形界面：DSM 7.x 的 Container Manager →「映像 → 导入」选这个 tar，创建容器时映射 8266 并挂载上述目录。
 
-> 镜像包同时带 `ghcr.io/apadn/cineflow:1.2.1` 和 `ghcr.io/apadn/cineflow:latest` 两个标签，compose 里写哪个都行。
+> 镜像包同时带 `ghcr.io/apadn/cineflow:1.2.2` 和 `ghcr.io/apadn/cineflow:latest` 两个标签，compose 里写哪个都行。
 > 但如果写了 `build:`，会去找源码重新构建，离线镜像就白下了。
 
 > 发版打包用 `npm run pack:image`（自动打 `latest` 并显式导出双标签）。
@@ -96,7 +96,7 @@ docker build \
   --build-arg NPM_REGISTRY=https://registry.npmmirror.com \
   --build-arg NPM_MIRROR=https://registry.npmmirror.com/-/binary \
   --build-arg APT_MIRROR=mirrors.aliyun.com \
-  -t ghcr.io/apadn/cineflow:1.2.1 .
+  -t ghcr.io/apadn/cineflow:1.2.2 .
 ```
 
 - `NODE_IMAGE` 换前缀即可（`dockerpull.org`、`hub.rat.dev` 同理）

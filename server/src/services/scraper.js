@@ -4,6 +4,7 @@ import { settings } from '../lib/settings.js';
 import { parseReleaseName } from '../lib/parser.js';
 import { buildTarget } from '../lib/naming.js';
 import { checkFile } from '../lib/filters.js';
+import { probeResolution } from '../lib/videoInfo.js';
 import { getTask, updateTask, addStepOnly, summary } from '../lib/tasks.js';
 import { broadcast } from '../lib/events.js';
 import { log } from '../lib/logger.js';
@@ -461,7 +462,12 @@ export async function processTask(taskId, { override = null } = {}) {
       } catch {
         fileSize = 0;
       }
-      const n = buildDoneNotify({ details, media, size: fileSize });
+      const n = buildDoneNotify({
+        details,
+        media,
+        size: fileSize,
+        resolution: probeResolution(destPath) || '',
+      });
       notify({ title: n.title, body: n.body, level: 'success' });
     }
     broadcast('stats', summary());

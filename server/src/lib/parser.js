@@ -10,6 +10,7 @@ export const VIDEO_EXT_RE =
 const BOUNDARY_TOKENS = [
   /\b(19|20)\d{2}\b/,
   /\b(2160p|1080p|1080i|720p|576p|480p|4k|uhd)\b/i,
+  /\b\d{3,4}x\d{3,4}\b/i,
   /\b(blu-?ray|bluray|bdrip|brrip|bdremux|remux|web-?dl|web-?rip|hdtv|hdrip|dvdrip|dvd|hdcam|camrip|hdcamrip|hdtc|telesync|webdl|uhdbd|bd25|bd50)\b/i,
   /\b(x264|x265|h\.?264|h\.?265|hevc|avc|vc-?1|av1|mpeg-?2|xvid|divx)\b/i,
   /\b(S\d{1,2}E\d{1,3}|S\d{1,2}[ .]?EP?\d{1,3})\b/i,
@@ -22,7 +23,9 @@ const NOISE_WORDS =
   /(完整版|未删减|导演剪辑|加长版|高清|中字|中文字幕|简繁|简日|繁日|双语|国语|粤语|日语|内封|内嵌|外挂|收藏版|修复版|重制版|蓝光|高清版|无水印|去水印)/g;
 
 const SPEC = {
-  resolution: /\b(2160p|1080p|1080i|720p|576p|480p|4k|uhd)\b/i,
+  // 覆盖 2160p / 4K / UHD / 1920x1080 这类宽高写法（国配、动漫组常用）
+  resolution:
+    /(?:^|[^0-9a-z])((?:8|4)k|2160p?|1080[pi]|720p|576[pi]|480[pi]|uhd|\d{3,4}x\d{3,4})(?![0-9a-z])/i,
   videoFormat:
     /\b(blu-?ray|bdremux|remux|bdrip|brrip|web-?dl|web-?rip|hdtv|hdrip|dvdrip|dvd|bd|hdvd|hdcam|cam|ts)\b/i,
   videoCodec: /\b(x265|x264|h\.?265|h\.?264|hevc|avc|vc-?1|av1|mpeg-?2|xvid|divx)\b/i,
@@ -46,13 +49,31 @@ export function stripExt(fileName) {
   return String(fileName || '').replace(VIDEO_EXT_RE, '');
 }
 
+/** 把宽高 / 别名统一成 2160p / 1080p 这类标准写法 */
+export function normalizeResolution(raw) {
+  const v = String(raw || '').trim().toLowerCase();
+  if (!v) return '';
+  if (/^(8k|4320p?)$/.test(v)) return '4320p';
+  if (/^(4k|uhd|2160p?)$/.test(v)) return '2160p';
+  const wh = v.match(/^(\d{3,4})x(\d{3,4})$/);
+  if (wh) {
+    const h = Number(wh[2]);
+    if (h >= 2000) return '2160p';
+    if (h >= 1000) return '1080p';
+    if (h >= 700) return '720p';
+    if (h >= 560) return '576p';
+    if (h >= 460) return '480p';
+    return `${h}p`;
+  }
+  return v;
+}
+
 export function extractSpecs(raw) {
   const text = String(raw || '');
   const specs = {};
   const res = text.match(SPEC.resolution);
   if (res) {
-    const v = res[1].toLowerCase();
-    specs.resolution = v === '4k' || v === 'uhd' ? '2160p' : v;
+    specs.resolution = normalizeResolution(res[1]);
   }
   const fmt = text.match(SPEC.videoFormat);
   if (fmt) {
@@ -138,6 +159,7 @@ function findEpisode(text, limit = Number.POSITIVE_INFINITY) {
 
 const QUALITY_MARKERS = [
   /\b(2160p|1080p|1080i|720p|576p|480p|4k|uhd)\b/i,
+  /\b\d{3,4}x\d{3,4}\b/i,
   /\b(blu-?ray|bluray|bdrip|brrip|bdremux|remux|web-?dl|web-?rip|hdtv|hdrip|dvdrip|hdcam|camrip|uhdbd)\b/i,
   /\b(x264|x265|h\.?264|h\.?265|hevc|avc|vc-?1|av1|mpeg-?2|xvid)\b/i,
   /\b(dts|truehd|atmos|ddp|eac3|ac-?3|aac|flac)\b/i,
