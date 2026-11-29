@@ -20,22 +20,22 @@ function check(name, actual, expected) {
 console.log('— 电影 —');
 {
   const r = buildDoneNotify({
-    details: { mediaType: 'movie', title: '赤漠 2', genres: ['科幻', '冒险'], rating: 8.12 },
+    details: { mediaType: 'movie', title: '赤漠 2', year: 2024, genres: ['科幻', '冒险'], rating: 8.12 },
     media: { specs: { resolution: '2160p', videoFormat: 'BluRay', videoCodec: 'HEVC', hdr: 'HDR' } },
     size: 13310894080,
   });
-  check('主题', r.title, '赤漠 2-已入库');
+  check('主题含年份', r.title, '赤漠 2（2024）已入库');
   check('正文', r.body, ['类别：科幻 / 冒险', '评分：8.1', '大小：12.4 GB', '质量：2160p BluRay HEVC HDR'].join('\n'));
 }
 
 console.log('— 剧集 —');
 {
   const r = buildDoneNotify({
-    details: { mediaType: 'tv', title: '雾城', genres: ['剧情'], rating: 7.456 },
+    details: { mediaType: 'tv', title: '雾城', year: 2023, genres: ['剧情'], rating: 7.456 },
     media: { season: 1, episode: 3, specs: { resolution: '1080p', videoFormat: 'WEB-DL' } },
     size: 1610612736,
   });
-  check('主题', r.title, '雾城 S01E03-已入库');
+  check('剧集主题', r.title, '雾城（2023）S01E03 已入库');
   check('正文', r.body, ['类别：剧情', '评分：7.5', '大小：1.5 GB', '质量：1080p WEB-DL'].join('\n'));
 }
 
@@ -46,8 +46,19 @@ console.log('— 字段缺失 —');
     media: { specs: {} },
     size: 0,
   });
-  check('主题', r.title, '无名-已入库');
+  check('无年份时不加括号', r.title, '无名已入库');
   check('正文', r.body, ['类别：未知', '评分：暂无', '大小：未知', '质量：未知'].join('\n'));
+}
+
+console.log('— 分辨率为容器探测值 —');
+{
+  const r = buildDoneNotify({
+    details: { mediaType: 'movie', title: '雾城', year: 2023, genres: ['剧情'], rating: 7 },
+    media: { specs: { videoCodec: 'HEVC' } },
+    size: 2147483648,
+    resolution: '2160p',
+  });
+  check('质量含探测分辨率', r.body.split('\n')[3], '质量：2160p HEVC');
 }
 
 console.log('— 体积换算 —');
