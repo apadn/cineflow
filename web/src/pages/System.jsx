@@ -84,7 +84,7 @@ export default function System() {
       </PageHeader>
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <InfoCard icon={ServerCog} label="版本" value={`v${system?.version || '1.0.0'}`} sub={system?.node} />
+        <InfoCard icon={ServerCog} label="版本" value={system?.version ? `v${system.version}` : '—'} sub={system?.node} />
         <InfoCard icon={Activity} label="运行时长" value={upText} sub={`队列 ${queue.running.length} 运行 / ${queue.waiting.length} 等待`} />
         <InfoCard icon={Cpu} label="内存占用" value={formatBytes(system?.memory?.rss || 0)} sub={`堆 ${formatBytes(system?.memory?.heapUsed || 0)}`} />
         <InfoCard

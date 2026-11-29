@@ -4,6 +4,10 @@ ARG NODE_IMAGE=node:22-bookworm-slim
 FROM ${NODE_IMAGE} AS builder
 
 ARG NPM_REGISTRY=https://registry.npmjs.org
+# 预编译二进制 / node 头文件的镜像基址；国内构建设为 https://registry.npmmirror.com/-/binary
+# 不设的话 better-sqlite3 会去 GitHub Releases 拉预编译包、失败再走 node-gyp 编译，
+# 这两步在无外网环境下都会卡住
+ARG NPM_MIRROR=
 ARG APT_MIRROR=
 WORKDIR /app
 
@@ -17,10 +21,17 @@ RUN if [ -n "$APT_MIRROR" ]; then \
     && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json* ./
-RUN if [ "$NPM_REGISTRY" != "https://registry.npmjs.org" ]; then \
+# npm 11 会拒绝 `npm config set <未知键>`，这里改用 npm_config_* 环境变量，
+# prebuild-install / node-gyp 都是直接读环境变量的
+RUN set -e; \
+    if [ "$NPM_REGISTRY" != "https://registry.npmjs.org" ]; then \
       npm config set registry "$NPM_REGISTRY"; \
-    fi \
-    && npm install --no-audit --no-fund
+    fi; \
+    if [ -n "$NPM_MIRROR" ]; then \
+      export npm_config_better_sqlite3_binary_host_mirror="$NPM_MIRROR/better-sqlite3"; \
+      export npm_config_disturl="$NPM_MIRROR/node"; \
+    fi; \
+    npm install --no-audit --no-fund
 
 COPY tailwind.config.js postcss.config.js vite.config.js ./
 COPY web ./web

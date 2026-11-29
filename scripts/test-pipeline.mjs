@@ -126,10 +126,32 @@ const mockServer = http.createServer((req, res) => {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 服务默认要求初始化管理员账号，测试里先建一个再带上会话
+let SESSION = '';
+
+async function loginForTest() {
+  const res = await fetch(`http://127.0.0.1:${PORT}/api/auth/setup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password: 'TestOnly#2026' }),
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`测试账号初始化失败 ${res.status} ${body}`);
+  }
+  const raw = res.headers.getSetCookie?.() || [];
+  const c = raw.find((x) => x.startsWith('cf_session='));
+  if (!c) throw new Error('初始化后未拿到会话 Cookie');
+  SESSION = c.split(';')[0];
+}
+
 async function req(method, urlPath, body) {
   const res = await fetch(`http://127.0.0.1:${PORT}${urlPath}`, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(SESSION ? { Cookie: SESSION } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
@@ -209,6 +231,7 @@ try {
   child.stderr.on('data', (d) => serverLog.push(d.toString()));
 
   await waitHealth();
+  await loginForTest();
   console.log('服务已启动，写入测试配置…');
 
   const put = await req('PUT', '/api/settings', {
