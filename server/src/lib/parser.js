@@ -1,0 +1,233 @@
+/**
+ * 发布名解析：把 scene / 字幕组 / 中文命名 等各种风格的资源名
+ * 解析成 { title, year, season, episode, ... } 便于后续 TMDB 检索。
+ */
+
+export const VIDEO_EXT_RE =
+  /\.(mkv|mp4|ts|m2ts|avi|mov|wmv|flv|m4v|webm|rmvb|mpg|mpeg|iso|vob|divx|asf|3gp|ogm)$/i;
+
+/** 一旦出现这些标记，后面的内容基本都不是片名 */
+const BOUNDARY_TOKENS = [
+  /\b(19|20)\d{2}\b/,
+  /\b(2160p|1080p|1080i|720p|576p|480p|4k|uhd)\b/i,
+  /\b(blu-?ray|bluray|bdrip|brrip|bdremux|remux|web-?dl|web-?rip|hdtv|hdrip|dvdrip|dvd|hdcam|camrip|hdcamrip|hdtc|telesync|webdl|uhdbd|bd25|bd50)\b/i,
+  /\b(x264|x265|h\.?264|h\.?265|hevc|avc|vc-?1|av1|mpeg-?2|xvid|divx)\b/i,
+  /\b(S\d{1,2}E\d{1,3}|S\d{1,2}[ .]?EP?\d{1,3})\b/i,
+  /\b(season[ .]?\d{1,2})\b/i,
+  /第\s*\d{1,3}\s*[集话話期]/,
+  /\[\s*(简|繁|中|日|英|双|国|粤)[^\]]*\]/,
+];
+
+const NOISE_WORDS =
+  /(完整版|未删减|导演剪辑|加长版|高清|中字|中文字幕|简繁|简日|繁日|双语|国语|粤语|日语|内封|内嵌|外挂|收藏版|修复版|重制版|蓝光|高清版|无水印|去水印)/g;
+
+const SPEC = {
+  resolution: /\b(2160p|1080p|1080i|720p|576p|480p|4k|uhd)\b/i,
+  videoFormat:
+    /\b(blu-?ray|bdremux|remux|bdrip|brrip|web-?dl|web-?rip|hdtv|hdrip|dvdrip|dvd|bd|hdvd|hdcam|cam|ts)\b/i,
+  videoCodec: /\b(x265|x264|h\.?265|h\.?264|hevc|avc|vc-?1|av1|mpeg-?2|xvid|divx)\b/i,
+  audioCodec:
+    /\b(dts-?hd(?:\s?ma)?|dts-?x|truehd|atmos|dd\+|ddp|e-?ac-?3|eac3|ac-?3|dts|aac|flac|lpcm|opus|mp3)\b/i,
+  audioChannels: /\b([1-7]\.[0-9])\b/,
+  hdr: /\b(dolby[ .]?vision|dovi|dv|hdr10\+|hdr10|hdr|sdr)\b/i,
+};
+
+const FORMAT_MAP = [
+  [/blu-?ray|bdremux|remux|bdrip|brrip|bd/i, 'BluRay'],
+  [/web-?dl|webdl/i, 'WEB-DL'],
+  [/web-?rip/i, 'WEBRip'],
+  [/hdtv/i, 'HDTV'],
+  [/hdrip/i, 'HDRip'],
+  [/dvdrip|dvd/i, 'DVDRip'],
+  [/hdcam|cam/i, 'CAM'],
+];
+
+export function stripExt(fileName) {
+  return String(fileName || '').replace(VIDEO_EXT_RE, '');
+}
+
+export function extractSpecs(raw) {
+  const text = String(raw || '');
+  const specs = {};
+  const res = text.match(SPEC.resolution);
+  if (res) {
+    const v = res[1].toLowerCase();
+    specs.resolution = v === '4k' || v === 'uhd' ? '2160p' : v;
+  }
+  const fmt = text.match(SPEC.videoFormat);
+  if (fmt) {
+    const hit = FORMAT_MAP.find(([re]) => re.test(fmt[1]));
+    specs.videoFormat = hit ? hit[1] : fmt[1].toUpperCase();
+  }
+  const vc = text.match(SPEC.videoCodec);
+  if (vc) specs.videoCodec = vc[1].toUpperCase().replace('H.264', 'H264').replace('H.265', 'H265');
+  const ac = text.match(SPEC.audioCodec);
+  if (ac) specs.audioCodec = ac[1].toUpperCase().replace('-', '');
+  const ch = text.match(SPEC.audioChannels);
+  if (ch) specs.audioChannels = ch[1];
+  const hdr = text.match(SPEC.hdr);
+  if (hdr) {
+    const v = hdr[1].toLowerCase().replace(/[ .]/g, '');
+    specs.hdr = v.includes('dolby') || v === 'dovi' || v === 'dv' ? 'DV' : v.toUpperCase();
+  }
+  const group = text.match(/-([A-Za-z0-9@._]{2,20})$/);
+  if (group) specs.group = group[1].replace(/\.$/, '');
+  return specs;
+}
+
+/** 去掉 [] / 【】 包裹的标签（组名、字幕、规格等），用于提取片名 */
+function stripBrackets(text) {
+  return text
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/【[^】]*】/g, ' ')
+    .replace(/\([^)]*(?:1080p|2160p|720p|字幕|中字|国语|粤语)[^)]*\)/gi, ' ')
+    .replace(/（[^）]*(?:1080p|2160p|720p|字幕|中字|国语|粤语)[^）]*）/g, ' ');
+}
+
+function cleanTitle(text) {
+  let t = text
+    .replace(/[@#][^\s]+/g, ' ')
+    .replace(/[._]+/g, ' ')
+    .replace(/[-–—]{2,}/g, ' ')
+    .replace(/\s*[-–—]\s*$/, '')
+    .replace(/^\s*[-–—]\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  t = t.replace(NOISE_WORDS, ' ').replace(/\s+/g, ' ').trim();
+  // 去掉首尾的括号与分隔符
+  t = t.replace(/^[()[\]{}·:：,，、|/\\~\s-]+/, '').replace(/[()[\]{}·:：,，、|/\\~\s-]+$/, '');
+  return t.trim();
+}
+
+const EPISODE_PATTERNS = [
+  { re: /\bS(\d{1,2})[ ._-]?E(\d{1,3})\b/i, s: 1, e: 2 },
+  { re: /\bS(\d{1,2})[ ._-]?EP[ ._-]?(\d{1,3})\b/i, s: 1, e: 2 },
+  { re: /\b(\d{1,2})x(\d{2,3})\b/, s: 1, e: 2 },
+  { re: /\bSeason[ ._-]?(\d{1,2})[ ._-]*(?:Episode|Ep)[ ._-]?(\d{1,3})\b/i, s: 1, e: 2 },
+  { re: /第\s*(\d{1,3})\s*[集话話期]/, s: null, e: 1 },
+  { re: /\b(?:EP|E)[ ._-]?(\d{1,3})\b/, s: null, e: 1, loose: true },
+  { re: /(?:^|[\s._-])-\s*(\d{1,3})(?:v\d)?(?![\d.])/, s: null, e: 1, loose: true },
+  { re: /(?:^|[\s._[(])\[?(\d{1,3})(?:v\d)?\]?(?=[\s._\]]|$)/, s: null, e: 1, loose: true },
+];
+
+/**
+ * @param {string} text  已去掉括号标签的文本
+ * @param {number} limit 只在这个位置之前寻找集数（避免把音轨 5.1、HDR10 等误判成集数）
+ */
+function findEpisode(text, limit = Number.POSITIVE_INFINITY) {
+  // 把 5.1 / 7.1 这类小数用等长空格遮住，保持索引不变
+  const masked = text.replace(/(?<!\d)\d{1,2}\.\d{1,2}(?!\d)/g, (m) => ' '.repeat(m.length));
+
+  for (const p of EPISODE_PATTERNS) {
+    const m = masked.match(p.re);
+    if (!m) continue;
+    const ep = Number(m[p.e]);
+    if (!Number.isFinite(ep) || ep > 2000) continue;
+    if (p.s === null && ep >= 1900 && ep <= 2100) continue;
+    // 宽松模式：必须出现在画质标签之前，且不能是超大数字
+    if (p.loose) {
+      if (m.index !== undefined && m.index > limit) continue;
+      if (ep > 300) continue;
+    }
+    const season = p.s ? Number(m[p.s]) : 1;
+    if (p.s !== null && (!Number.isFinite(season) || season > 100)) continue;
+    return { season, episode: ep, index: m.index, length: m[0].length, raw: m[0] };
+  }
+  return null;
+}
+
+const QUALITY_MARKERS = [
+  /\b(2160p|1080p|1080i|720p|576p|480p|4k|uhd)\b/i,
+  /\b(blu-?ray|bluray|bdrip|brrip|bdremux|remux|web-?dl|web-?rip|hdtv|hdrip|dvdrip|hdcam|camrip|uhdbd)\b/i,
+  /\b(x264|x265|h\.?264|h\.?265|hevc|avc|vc-?1|av1|mpeg-?2|xvid)\b/i,
+  /\b(dts|truehd|atmos|ddp|eac3|ac-?3|aac|flac)\b/i,
+];
+
+function firstQualityIndex(text) {
+  let idx = Number.POSITIVE_INFINITY;
+  for (const re of QUALITY_MARKERS) {
+    const m = text.match(re);
+    if (m && m.index !== undefined) idx = Math.min(idx, m.index);
+  }
+  return idx;
+}
+
+export function parseReleaseName(rawName, { hintType = 'auto' } = {}) {
+  const baseRaw = stripExt(rawName);
+  const specs = extractSpecs(baseRaw);
+
+  let work = stripBrackets(baseRaw);
+
+  // 提取年份（1900-2035），优先取片名区域的年份
+  let year = null;
+  const yearMatches = [...work.matchAll(/\b(19\d{2}|20\d{2})\b/g)].filter((m) => {
+    const y = Number(m[1]);
+    return y >= 1900 && y <= 2035;
+  });
+  if (yearMatches.length) {
+    const first = yearMatches[0];
+    // 若年份出现在片名之前（极少），忽略
+    year = Number(first[1]);
+  }
+
+  const ep = findEpisode(work, firstQualityIndex(work));
+
+  // 片名 = 第一个边界标记之前的内容
+  let boundaryIdx = work.length;
+  if (ep && ep.index >= 0) boundaryIdx = Math.min(boundaryIdx, ep.index);
+  for (const re of BOUNDARY_TOKENS) {
+    const m = work.match(re);
+    if (m && m.index !== undefined) boundaryIdx = Math.min(boundaryIdx, m.index);
+  }
+  let titlePart = work.slice(0, boundaryIdx);
+  // 如果片名区取出来过短（例如 "The.2023.1080p" 边界在年份），退回整段清洗
+  if (cleanTitle(titlePart).length < 2) {
+    titlePart = work;
+  }
+
+  let title = cleanTitle(titlePart);
+  // 中文资源常用 "剧名 - 01" 形式，去掉末尾多余分隔
+  title = title.replace(/[\s._-]*\b(?:E|EP)\d{1,3}$/i, '').trim();
+
+  // 判断剧集类型
+  let mediaType = 'movie';
+  if (hintType === 'movie' || hintType === 'tv') mediaType = hintType;
+  else if (ep) mediaType = 'tv';
+  else if (yearMatches.length === 0 && /\b(season|第.{1,3}季)\b/i.test(baseRaw)) mediaType = 'tv';
+
+  // 集标题：S01E02 之后到下一个规格标记之间的内容
+  let episodeTitle = null;
+  if (ep && mediaType === 'tv') {
+    const after = work.slice(ep.index + ep.length);
+    const cut = after.split(
+      /\b(?:2160p|1080p|720p|480p|blu-?ray|web-?dl|web-?rip|hdtv|x264|x265|h\.?264|h\.?265|hevc|aac|ac3|dts|ddp?)\b/i
+    )[0];
+    const candidate = cleanTitle(cut.replace(/^[\s._-]+/, ''));
+    if (candidate && candidate.length > 1 && candidate.length < 60) episodeTitle = candidate;
+  }
+
+  const confidence =
+    (title ? 0.5 : 0) + (year ? 0.2 : 0) + (ep ? 0.2 : 0) + (title.length > 2 ? 0.1 : 0);
+
+  return {
+    title,
+    year: year || null,
+    mediaType,
+    season: ep ? ep.season : null,
+    episode: ep ? ep.episode : null,
+    episodeTitle,
+    confidence: Math.min(1, confidence),
+    specs,
+    origin: 'parser',
+  };
+}
+
+/** 判断是否是样本 / 广告等垃圾文件（仅凭文件名） */
+export function looksLikeJunk(name) {
+  return /(^|[\W_])(sample|trailer|preview|featurette|interview|behind[ ._-]the[ ._-]scenes)([\W_]|$)/i.test(
+    name
+  );
+}
+
+/** 常见非视频但需要一并转移的外挂字幕 */
+export const SIDECAR_EXT = ['.srt', '.ass', '.ssa', '.sub', '.idx', '.vtt', '.sup', '.smi'];

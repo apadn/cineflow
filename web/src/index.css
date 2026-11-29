@@ -1,0 +1,165 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #f5f5f7;
+  --hairline: rgba(16, 17, 20, 0.07);
+  --accent: #0a84ff;
+}
+
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply text-ink-900 antialiased;
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(1200px 600px at 12% -10%, rgba(10, 132, 255, 0.09), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(255, 159, 10, 0.07), transparent 55%);
+    background-attachment: fixed;
+    font-feature-settings: 'ss01', 'cv01';
+  }
+  ::selection {
+    background: rgba(10, 132, 255, 0.18);
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.022em;
+  }
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(16, 17, 20, 0.16);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(16, 17, 20, 0.28);
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-[18px] border bg-white/90 backdrop-blur;
+    border-color: var(--hairline);
+    box-shadow: 0 1px 2px rgba(16, 17, 20, 0.03), 0 10px 30px -18px rgba(16, 17, 20, 0.18);
+  }
+  .card-flat {
+    @apply rounded-[14px] border bg-white/70;
+    border-color: var(--hairline);
+  }
+  .hairline {
+    border-color: var(--hairline);
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-[11px] px-3.5 h-9 text-[13px] font-medium
+      transition-all duration-150 active:scale-[0.975] disabled:opacity-40 disabled:pointer-events-none;
+  }
+  .btn-primary {
+    @apply btn text-white;
+    background: linear-gradient(180deg, #2f95ff, #0a84ff);
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06), 0 6px 16px -6px rgba(10, 132, 255, 0.6);
+  }
+  .btn-primary:hover {
+    filter: brightness(1.04);
+  }
+  .btn-ghost {
+    @apply btn bg-white/70 text-ink-700 border;
+    border-color: var(--hairline);
+  }
+  .btn-ghost:hover {
+    @apply bg-white text-ink-900;
+    box-shadow: 0 1px 2px rgba(16, 17, 20, 0.06);
+  }
+  .btn-danger {
+    @apply btn text-white bg-[#ff453a];
+    box-shadow: 0 6px 16px -8px rgba(255, 69, 58, 0.7);
+  }
+  .btn-quiet {
+    @apply btn text-ink-500 hover:text-ink-900 hover:bg-black/[0.04];
+  }
+  .input {
+    @apply w-full h-9 rounded-[11px] px-3 text-[13px] bg-[#f2f2f4] border border-transparent
+      placeholder:text-ink-400 transition-all duration-150;
+  }
+  .input:focus {
+    @apply outline-none bg-white;
+    border-color: rgba(10, 132, 255, 0.5);
+    box-shadow: 0 0 0 4px rgba(10, 132, 255, 0.12);
+  }
+  .label {
+    @apply text-[12px] font-medium text-ink-500 mb-1.5 block;
+  }
+  .hint {
+    @apply text-[11.5px] leading-relaxed text-ink-400;
+  }
+  .pill {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 h-[22px] text-[11.5px] font-medium whitespace-nowrap;
+  }
+  .nav-item {
+    @apply flex items-center gap-2.5 h-9 px-3 rounded-[10px] text-[13.5px] font-medium text-ink-600
+      transition-all duration-150 hover:bg-black/[0.04] hover:text-ink-900;
+  }
+  .nav-item-active {
+    @apply bg-white text-ink-900;
+    box-shadow: 0 1px 2px rgba(16, 17, 20, 0.06), 0 4px 14px -8px rgba(16, 17, 20, 0.25);
+  }
+  .row-hover {
+    @apply transition-colors duration-150 hover:bg-black/[0.025];
+  }
+  .seg {
+    @apply inline-flex p-[3px] rounded-[11px] bg-[#ececef]/90;
+  }
+  .seg-item {
+    @apply px-3 h-[28px] rounded-[9px] text-[12.5px] font-medium text-ink-500 transition-all duration-150;
+  }
+  .seg-item-active {
+    @apply bg-white text-ink-900;
+    box-shadow: 0 1px 2px rgba(16, 17, 20, 0.08);
+  }
+  .divider {
+    @apply h-px w-full bg-black/[0.06];
+  }
+  .mono {
+    @apply font-mono text-[11.5px] tracking-tight;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(52, 199, 89, 0.5);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(52, 199, 89, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(52, 199, 89, 0);
+  }
+}
+.live-dot {
+  animation: pulse-ring 2s infinite;
+}
