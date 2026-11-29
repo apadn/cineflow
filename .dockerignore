@@ -1,0 +1,15 @@
+node_modules
+data
+web-dist
+.shots
+.chrome-profile
+.chrome-profile2
+*.log
+.git
+.gitignore
+scripts
+README.md
+Dockerfile
+docker-compose.yml
+.env
+.DS_Store

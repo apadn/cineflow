@@ -1,0 +1,79 @@
+/**
+ * 文件名解析 / TMM 命名 自测脚本
+ * 运行：node scripts/test-parse.mjs
+ */
+import { parseReleaseName } from '../server/src/lib/parser.js';
+import { buildTarget, renderTemplate, templatesFor } from '../server/src/lib/naming.js';
+import { NAMING_PRESETS, DEFAULT_FILTERS } from '../server/src/lib/settings.js';
+
+const cases = [
+  'Blue.Orbit.1999.1080p.BluRay.x264-GROUP.mkv',
+  'North.Harbor.S03E05.2160p.WEB-DL.DDP5.1.H.265-GRP.mkv',
+  '[Sample-Raws] 归途的星使 - 01 [SampleSub][WEB-DL][1080p][AVC AAC][CHT][MP4].mp4',
+  '迁徙星球2.2023.2160p.WEB-DL.H265.mkv',
+  'Sample Film (2023) [2160p] [HDR] [BluRay] [x265] [10bit] [5.1].mkv',
+  'Show Name - 1x02 - The Title.mkv',
+  '旧巷.第01集.1080p.mkv',
+  'Star Drift.2014.REMUX.2160p.mkv',
+  'Red Desert.Part.Two.2024.2160p.UHD.BluRay.HEVC.TrueHD.7.1.Atmos-GRP.mkv',
+  '北岸.Stranger.Things.S04E01.Chapter.One.1080p.NF.WEB-DL.mkv',
+];
+
+const naming = { ...NAMING_PRESETS.tmm, preset: 'tmm' };
+const tpl = templatesFor(naming);
+
+let failed = 0;
+for (const name of cases) {
+  const g = parseReleaseName(name);
+  const media = {
+    ...g,
+    tmdbId: 12345,
+    tvdbId: 6789,
+  };
+  const target = buildTarget({ media, libraryPath: '/media', namingConfig: naming, ext: '.mkv' });
+  const check = (label, cond, got) => {
+    if (!cond) {
+      failed++;
+      console.log(`  ✗ ${label} => ${got}`);
+    }
+  };
+  console.log(`\n${name}`);
+  console.log(`  → title="${g.title}" year=${g.year} type=${g.mediaType} S${g.season ?? '-'}E${g.episode ?? '-'}`);
+  console.log(`  → ${target.relative.replace(/\\/g, '/')}`);
+  check('标题非空', g.title && g.title.length > 0, g.title);
+  if (g.mediaType === 'movie') check('路径含年份', target.relative.includes(String(g.year)), target.relative);
+  else check('剧集路径含 Season', /Season \d{2}/.test(target.relative), target.relative);
+}
+
+/* 模板变量渲染 */
+const ctx = { title: 'Test', year: 2024, season: 2, episode: 7, episodeTitle: 'The End', resolution: '2160p' };
+const r1 = renderTemplate('${title} - S${season:02}E${episode:02} - ${episodeTitle}', ctx);
+console.log(`\n模板渲染: ${r1}`);
+if (r1 !== 'Test - S02E07 - The End') {
+  failed++;
+  console.log('  ✗ 模板渲染结果不符合预期');
+}
+const r2 = renderTemplate('${title} (${year}) - ${resolution} ${videoFormat}', { ...ctx, videoFormat: '' });
+console.log(`空 token 清理: ${r2}`);
+if (r2.includes('  ') || r2.endsWith('-')) {
+  failed++;
+  console.log('  ✗ 空 token 未正确清理');
+}
+
+/* 过滤规则语法检查 */
+let bad = 0;
+for (const p of DEFAULT_FILTERS) {
+  try {
+    new RegExp(p, 'i');
+  } catch {
+    bad++;
+    console.log(`  ✗ 默认过滤规则语法错误: ${p}`);
+  }
+}
+console.log(`\n默认过滤规则 ${DEFAULT_FILTERS.length} 条，语法错误 ${bad} 条`);
+const sample = 'Red Desert.Part.Two.2024.2160p.UHD.BluRay.HEVC-GRP.mkv';
+const hit = DEFAULT_FILTERS.find((p) => new RegExp(p, 'i').test(sample));
+console.log(`过滤测试: "${sample}" => ${hit ? `命中 ${hit}` : '未命中'}`);
+
+console.log(`\n${failed === 0 ? '✅ 全部通过' : `❌ ${failed} 项未通过`}`);
+process.exit(failed === 0 ? 0 : 1);

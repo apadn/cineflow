@@ -1,0 +1,38 @@
+{
+  "name": "cineflow",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "CineFlow · 极简影视刮削器 (TMDB / AI 预清洗 / 自动转移 / 通知)",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "vite build",
+    "start": "node server/src/index.js",
+    "dev": "concurrently -n server,web -c cyan,magenta \"node --watch server/src/index.js\" \"vite\"",
+    "dev:server": "node --watch server/src/index.js",
+    "dev:web": "vite",
+    "test": "node scripts/test-parse.mjs && node scripts/test-pipeline.mjs",
+    "test:parse": "node scripts/test-parse.mjs",
+    "test:pipeline": "node scripts/test-pipeline.mjs"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.10.0",
+    "chokidar": "^3.6.0",
+    "express": "^4.21.2",
+    "undici": "^6.21.3"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.1.2",
+    "postcss": "^8.4.49",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.1",
+    "lucide-react": "^0.469.0",
+    "tailwindcss": "^3.4.17",
+    "vite": "^5.4.11"
+  }
+}

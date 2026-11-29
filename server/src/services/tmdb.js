@@ -1,0 +1,278 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { settings } from '../lib/settings.js';
+import { request, requestJson, requestBuffer, testUrl, HttpError } from '../lib/http.js';
+import { similarity, pick } from '../lib/util.js';
+
+const isBearer = (key) => /^ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\./.test(key || '');
+
+export function tmdbConfigured() {
+  return Boolean(settings().tmdb.apiKey);
+}
+
+function cfg() {
+  const c = settings().tmdb;
+  if (!c.apiKey) throw new HttpError('未配置 TMDB API Key', 412, null);
+  return c;
+}
+
+async function api(endpoint, params = {}, { language } = {}) {
+  const c = cfg();
+  const url = new URL(c.baseUrl.replace(/\/+$/, '') + endpoint);
+  const headers = { Accept: 'application/json' };
+  if (isBearer(c.apiKey)) {
+    headers.Authorization = `Bearer ${c.apiKey}`;
+  } else {
+    url.searchParams.set('api_key', c.apiKey);
+  }
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === null || v === '') continue;
+    url.searchParams.set(k, String(v));
+  }
+  if (!url.searchParams.has('language')) {
+    url.searchParams.set('language', language || c.language || 'zh-CN');
+  }
+  return requestJson(url.toString(), { headers, scope: 'tmdb', timeoutMs: 20000 });
+}
+
+/* ------------------------------- 搜索 ------------------------------- */
+
+function normalizeResult(item, mediaType) {
+  const date = pick(item, ['release_date', 'first_air_date'], '');
+  const year = date ? Number(String(date).slice(0, 4)) : null;
+  return {
+    tmdbId: item.id,
+    mediaType,
+    title: pick(item, ['title', 'name'], ''),
+    originalTitle: pick(item, ['original_title', 'original_name'], ''),
+    year: Number.isFinite(year) ? year : null,
+    overview: item.overview || '',
+    posterPath: item.poster_path || null,
+    backdropPath: item.backdrop_path || null,
+    popularity: item.popularity || 0,
+    voteAverage: item.vote_average || 0,
+    voteCount: item.vote_count || 0,
+    genres: item.genre_ids || [],
+  };
+}
+
+export async function search(mediaType, query, { year } = {}) {
+  const c = cfg();
+  const languages = [...new Set([c.language, c.fallbackLanguage].filter(Boolean))];
+  const seen = new Map();
+  for (const lang of languages) {
+    const endpoint = mediaType === 'tv' ? '/search/tv' : '/search/movie';
+    const params = { query, include_adult: c.includeAdult ? 'true' : 'false' };
+    if (year) {
+      if (mediaType === 'tv') params.first_air_date_year = year;
+      else params.year = year;
+    }
+    try {
+      const data = await api(endpoint, params, { language: lang });
+      for (const item of data.results || []) {
+        const norm = normalizeResult(item, mediaType);
+        if (!seen.has(norm.tmdbId)) seen.set(norm.tmdbId, norm);
+      }
+    } catch (err) {
+      if (lang === languages[languages.length - 1]) throw err;
+    }
+    // 语言无关时只查一次
+    if (mediaType === 'tv' && year) break;
+  }
+  return [...seen.values()];
+}
+
+/** 打分并选出最佳匹配 */
+export function scoreCandidate(candidate, { title, year, originalTitle }) {
+  const tSim = Math.max(
+    similarity(title, candidate.title),
+    similarity(title, candidate.originalTitle),
+    originalTitle ? similarity(originalTitle, candidate.title) : 0
+  );
+  let score = tSim * 0.72;
+  if (year && candidate.year) {
+    const diff = Math.abs(year - candidate.year);
+    if (diff === 0) score += 0.24;
+    else if (diff === 1) score += 0.14;
+    else if (diff === 2) score += 0.04;
+    else score -= 0.1;
+  } else if (!year) {
+    score += 0.04;
+  }
+  if (candidate.voteCount > 50) score += 0.02;
+  if (candidate.popularity > 20) score += 0.01;
+  return Math.max(0, Math.min(1, score));
+}
+
+export function pickBest(candidates, query, limit = 5) {
+  const scored = candidates
+    .map((c) => ({ ...c, score: scoreCandidate(c, query) }))
+    .sort((a, b) => b.score - a.score || b.voteCount - a.voteCount);
+  return { best: scored[0] || null, all: scored.slice(0, limit) };
+}
+
+/* ------------------------------- 详情 ------------------------------- */
+
+export async function getDetails(mediaType, tmdbId, { language } = {}) {
+  const c = cfg();
+  const append = 'external_ids,images,alternative_titles,credits,release_dates,content_ratings';
+  const params = { append_to_response: append, include_image_language: `${(c.language || 'zh').slice(0, 2)},en,null` };
+  const endpoint = mediaType === 'tv' ? `/tv/${tmdbId}` : `/movie/${tmdbId}`;
+  const data = await api(endpoint, params, { language });
+
+  const date = pick(data, ['release_date', 'first_air_date'], '');
+  const year = date ? Number(String(date).slice(0, 4)) : null;
+
+  let certification = '';
+  if (mediaType === 'tv') {
+    const ratings = data.content_ratings?.results || [];
+    certification = (ratings.find((r) => r.iso_3166_1 === 'US') || ratings[0])?.rating || '';
+  } else {
+    const rel = (data.release_dates?.results || []).find((r) => r.iso_3166_1 === 'US');
+    certification = rel?.release_dates?.[0]?.certification || '';
+  }
+
+  return {
+    tmdbId: data.id,
+    mediaType,
+    title: pick(data, ['title', 'name'], ''),
+    originalTitle: pick(data, ['original_title', 'original_name'], ''),
+    year: Number.isFinite(year) ? year : null,
+    overview: data.overview || '',
+    tagline: data.tagline || '',
+    runtime: data.runtime || (data.episode_run_time && data.episode_run_time[0]) || null,
+    genres: (data.genres || []).map((g) => g.name),
+    genreIds: (data.genres || []).map((g) => g.id),
+    rating: data.vote_average || 0,
+    votes: data.vote_count || 0,
+    releaseDate: date || '',
+    certification,
+    status: data.status || '',
+    studios: (data.production_companies || []).map((s) => s.name).slice(0, 5),
+    countries: (data.production_countries || []).map((s) => s.name),
+    networks: (data.networks || []).map((s) => s.name),
+    collection: data.belongs_to_collection?.name || '',
+    collectionId: data.belongs_to_collection?.id || null,
+    imdbId: data.external_ids?.imdb_id || data.imdb_id || '',
+    tvdbId: data.external_ids?.tvdb_id || '',
+    homepage: data.homepage || '',
+    seasons: (data.seasons || []).map((s) => ({
+      season: s.season_number,
+      name: s.name,
+      episodes: s.episode_count,
+      airDate: s.air_date,
+      posterPath: s.poster_path,
+    })),
+    cast: (data.credits?.cast || []).slice(0, 10).map((a) => ({
+      name: a.name,
+      role: a.character,
+      thumb: a.profile_path,
+    })),
+    directors: (data.credits?.crew || [])
+      .filter((c) => c.job === 'Director')
+      .map((c) => c.name)
+      .slice(0, 3),
+    images: {
+      posters: data.images?.posters || [],
+      backdrops: data.images?.backdrops || [],
+      logos: data.images?.logos || [],
+    },
+    posterPath: data.poster_path || null,
+    backdropPath: data.backdrop_path || null,
+    raw: data,
+  };
+}
+
+export async function getEpisode(tmdbId, season, episode, { language } = {}) {
+  try {
+    const data = await api(`/tv/${tmdbId}/season/${season}/episode/${episode}`, {}, { language });
+    return {
+      title: data.name || '',
+      overview: data.overview || '',
+      airDate: data.air_date || '',
+      stillPath: data.still_path || null,
+      runtime: data.runtime || null,
+      rating: data.vote_average || 0,
+    };
+  } catch {
+    return { title: '', overview: '', airDate: '', stillPath: null, runtime: null, rating: 0 };
+  }
+}
+
+/* ------------------------------- 图片 ------------------------------- */
+
+export function imageUrl(filePath, size = 'original') {
+  if (!filePath) return null;
+  const base = settings().tmdb.imageBase.replace(/\/+$/, '');
+  return `${base}/${size}${filePath.startsWith('/') ? '' : '/'}${filePath}`;
+}
+
+function pickImage(list, { preferLanguage = 'zh', preferRatio } = {}) {
+  if (!list || !list.length) return null;
+  const scored = list
+    .map((img) => {
+      let score = (img.vote_average || 0) * 10 + Math.min(img.vote_count || 0, 20) / 2;
+      if (img.iso_639_1 === preferLanguage) score += 40;
+      else if (img.iso_639_1 === 'en') score += 15;
+      else if (!img.iso_639_1) score += 10;
+      if (preferRatio && img.width && img.height) {
+        const ratio = img.width / img.height;
+        score += Math.max(0, 30 - Math.abs(ratio - preferRatio) * 60);
+      }
+      if ((img.width || 0) >= 1000) score += 8;
+      return { img, score };
+    })
+    .sort((a, b) => b.score - a.score);
+  return scored[0].img;
+}
+
+export function chooseArtwork(details, lang = 'zh') {
+  const prefer = String(lang || 'zh').slice(0, 2);
+  const poster =
+    pickImage(details.images?.posters, { preferLanguage: prefer, preferRatio: 2 / 3 }) ||
+    (details.posterPath ? { file_path: details.posterPath } : null);
+  const fanart =
+    pickImage(details.images?.backdrops, { preferLanguage: prefer, preferRatio: 16 / 9 }) ||
+    (details.backdropPath ? { file_path: details.backdropPath } : null);
+  const logo = pickImage(details.images?.logos, { preferLanguage: prefer });
+  return {
+    poster: poster?.file_path || null,
+    fanart: fanart?.file_path || null,
+    thumb: fanart?.file_path || details.backdropPath || null,
+    logo: logo?.file_path || null,
+  };
+}
+
+export async function saveImage(filePath, destFile, { size = 'original' } = {}) {
+  const url = imageUrl(filePath, size);
+  if (!url) return null;
+  const { buffer } = await requestBuffer(url, { scope: 'tmdb', timeoutMs: 45000 });
+  fs.mkdirSync(path.dirname(destFile), { recursive: true });
+  fs.writeFileSync(destFile, buffer);
+  return destFile;
+}
+
+export async function testTmdb() {
+  const c = settings().tmdb;
+  const scope = 'tmdb';
+  const base = c.baseUrl.replace(/\/+$/, '');
+  const url = isBearer(c.apiKey)
+    ? `${base}/configuration`
+    : `${base}/configuration?api_key=${encodeURIComponent(c.apiKey || '')}`;
+  const headers = isBearer(c.apiKey) ? { Authorization: `Bearer ${c.apiKey}` } : {};
+  const r = await testUrl(url, { scope, timeoutMs: 12000, expectJson: true });
+  const imgTest = await testUrl(`${c.imageBase.replace(/\/+$/, '')}/w92/`, {
+    scope,
+    timeoutMs: 12000,
+  });
+  let detail = r.note;
+  if (r.status === 401) detail = 'API Key 无效（401）';
+  if (r.status === 404) detail = 'Base URL 不正确（404）';
+  return {
+    ok: r.ok && r.status === 200,
+    latency: r.ms,
+    status: r.status,
+    message: detail,
+    imageCdn: { ok: imgTest.ok, latency: imgTest.ms, message: imgTest.note },
+  };
+}

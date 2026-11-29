@@ -1,0 +1,38 @@
+services:
+  cineflow:
+    build:
+      context: .
+      # 国内网络取消下面注释，改用镜像站构建
+      # args:
+      #   NODE_IMAGE: docker.1ms.run/library/node:22-bookworm-slim
+      #   NPM_REGISTRY: https://registry.npmmirror.com
+      #   APT_MIRROR: mirrors.aliyun.com
+    image: cineflow:latest
+    container_name: cineflow
+    restart: unless-stopped
+    ports:
+      - "8266:8266"
+    environment:
+      - TZ=Asia/Shanghai
+      # 以宿主 UID/GID 写入媒体库（群晖常见 1026:100，unRAID 99:100）
+      - PUID=1000
+      - PGID=1000
+    volumes:
+      # 配置 / 数据库 / 日志
+      - ./config:/data
+      # 下载目录（监控源）—— 按需改成你的路径
+      - /volume1/downloads:/downloads
+      # 媒体库（刮削目标）
+      - /volume1/media/movies:/media/movies
+      - /volume1/media/tv:/media/tv
+    init: true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8266/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+# 如需直接访问内网 Emby / Jellyfin 并避免端口映射问题，可改用 host 网络：
+#   network_mode: host
+# 此时请删除上面的 ports 段。

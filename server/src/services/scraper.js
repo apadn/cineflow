@@ -1,0 +1,489 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { settings } from '../lib/settings.js';
+import { parseReleaseName } from '../lib/parser.js';
+import { buildTarget } from '../lib/naming.js';
+import { checkFile } from '../lib/filters.js';
+import { getTask, updateTask, addStepOnly, summary } from '../lib/tasks.js';
+import { broadcast } from '../lib/events.js';
+import { log } from '../lib/logger.js';
+import { aiConfigured, preParse } from './ai.js';
+import { search, pickBest, getDetails, getEpisode, chooseArtwork, saveImage, tmdbConfigured } from './tmdb.js';
+import {
+  transfer,
+  findSidecars,
+  transferSidecars,
+  cleanupEmptyDirs,
+  pathExists,
+} from './transfer.js';
+import { buildMovieNfo, buildEpisodeNfo, buildTvShowNfo, writeNfo } from './nfo.js';
+import { notify } from './notify.js';
+
+const IMAGE_SIZES = { poster: 'w780', fanart: 'w1280', thumb: 'w1280', logo: 'w500', still: 'w500' };
+
+function pickLibrary(mediaType) {
+  const libs = (settings().paths.libraries || []).filter(
+    (l) => l.enabled !== false && l.mediaType === mediaType && l.path
+  );
+  if (!libs.length) return null;
+  return libs.find((l) => l.isDefault) || libs[0];
+}
+
+function step(id, msg, level = 'info', extra = {}) {
+  updateTask(id, extra, { msg, level });
+}
+
+/**
+ * 仅识别（用于 UI 手动匹配 / 预览），不做任何文件操作
+ */
+export async function identify(fileName, { useAi = true, mediaTypeHint = 'auto' } = {}) {
+  const guess = parseReleaseName(fileName, { hintType: mediaTypeHint });
+  let aiResult = null;
+  let media = guess;
+  if (useAi && aiConfigured()) {
+    try {
+      const r = await preParse(fileName, guess);
+      if (r?.ok) {
+        aiResult = { ok: true, elapsed: r.elapsed, media: r.media };
+        media = { ...r.media, specs: guess.specs };
+      } else if (r) {
+        aiResult = { ok: false, reason: r.reason };
+      }
+    } catch (err) {
+      aiResult = { ok: false, reason: err.message };
+    }
+  }
+
+  if (!tmdbConfigured()) {
+    return { guess, media, ai: aiResult, candidates: [], best: null, error: '未配置 TMDB API Key' };
+  }
+
+  const queries = buildQueries(media).slice(0, 3);
+  let candidates = [];
+  for (const q of queries) {
+    // eslint-disable-next-line no-await-in-loop
+    const list = await search(media.mediaType, q, { year: media.year }).catch(() => []);
+    if (list.length) {
+      candidates = list;
+      break;
+    }
+  }
+  if (!candidates.length && media.mediaType === 'movie') {
+    candidates = await search('tv', media.title, { year: media.year }).catch(() => []);
+  }
+  const { best, all } = pickBest(candidates, { title: media.title, year: media.year });
+  return { guess, media, ai: aiResult, candidates: all, best };
+}
+
+/** 片名可能中英混排（"北岸 Stranger Things"），拆成多个查询变体提高命中率 */
+function buildQueries(media) {
+  const raw = [media.title, media.originalTitle].filter(Boolean);
+  const out = new Set();
+  for (const t of raw) {
+    out.add(t);
+    const tokens = t.split(/\s+/).filter(Boolean);
+    if (tokens.length > 1) {
+      const cjk = tokens.filter((x) => /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(x));
+      const latin = tokens.filter((x) => !/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(x));
+      if (cjk.length && latin.length) {
+        out.add(cjk.join(' '));
+        out.add(latin.join(' '));
+      }
+    }
+  }
+  return [...out].filter((s) => s && s.trim().length > 1);
+}
+
+/** 多策略匹配，返回 {best, tried} */
+async function findMatch(media, minConfidence) {
+  const order = [...new Set([media.mediaType, media.mediaType === 'tv' ? 'movie' : 'tv'])];
+  const queries = buildQueries(media);
+  const tried = [];
+  let best = null;
+
+  for (const type of order) {
+    for (const q of queries) {
+      const attempts = [
+        { type, query: q, year: media.year },
+        { type, query: q, year: null },
+      ];
+      for (const att of attempts) {
+        // eslint-disable-next-line no-await-in-loop
+        const list = await search(att.type, att.query, { year: att.year }).catch((err) => {
+          tried.push({ ...att, error: err.message, count: 0 });
+          return [];
+        });
+        if (!list.length) {
+          tried.push({ ...att, count: 0 });
+          continue;
+        }
+        const picked = pickBest(list, { title: att.query, year: media.year });
+        tried.push({ ...att, count: list.length, best: picked.best?.title, score: picked.best?.score });
+        if (picked.best && (!best || picked.best.score > best.score)) best = picked.best;
+        if (best && best.score >= minConfidence) return { best, tried };
+      }
+    }
+  }
+  return { best, tried };
+}
+
+async function writeImages({ details, artwork, dir, baseName, isMovie, overwrite }) {
+  const jobs = [];
+  const put = (filePath, name, kind) => {
+    if (!filePath) return;
+    const dest = path.join(dir, name);
+    if (!overwrite && fs.existsSync(dest)) return;
+    jobs.push(
+      saveImage(filePath, dest, { size: IMAGE_SIZES[kind] || 'original' }).catch((err) => {
+        log.warn(`图片写入失败 ${name}`, err.message);
+      })
+    );
+  };
+
+  if (isMovie) {
+    put(artwork.poster, 'poster.jpg', 'poster');
+    put(artwork.fanart, 'fanart.jpg', 'fanart');
+    put(artwork.thumb, 'thumb.jpg', 'thumb');
+    put(artwork.logo, 'logo.png', 'logo');
+    put(artwork.fanart, 'landscape.jpg', 'thumb');
+  } else {
+    put(artwork.poster, 'poster.jpg', 'poster');
+    put(artwork.fanart, 'fanart.jpg', 'fanart');
+    put(artwork.logo, 'logo.png', 'logo');
+    if (baseName) put(artwork.still || artwork.thumb, `${baseName}-thumb.jpg`, 'still');
+  }
+  await Promise.all(jobs);
+}
+
+export async function processTask(taskId, { override = null } = {}) {
+  const task = getTask(taskId);
+  if (!task) return { ok: false, error: '任务不存在' };
+  if (task.status === 'running') return { ok: false, error: '任务正在处理中' };
+
+  const s = settings();
+  let attempts = (task.attempts || 0) + 1;
+  updateTask(taskId, {
+    status: 'running',
+    stage: 'parse',
+    progress: 3,
+    attempts,
+    message: '开始处理',
+  });
+
+  try {
+    /* ---------------- 0. 基础校验 ---------------- */
+    if (!(await pathExists(task.source_path))) {
+      throw new Error('源文件不存在（可能已被移动或删除）');
+    }
+
+    const fcheck = checkFile(task.source_path, task.file_size);
+    if (!fcheck.pass) {
+      updateTask(taskId, { status: 'skipped', stage: 'filter', progress: 100, message: fcheck.reason });
+      addStepOnly(taskId, `已跳过：${fcheck.reason}`, 'warn');
+      if (s.notify.on.skipped) {
+        notify({ title: '已跳过', body: fcheck.reason, level: 'info', task: getTask(taskId) });
+      }
+      return { ok: true, skipped: true };
+    }
+
+    /* ---------------- 1. 文件名解析 ---------------- */
+    const guess = parseReleaseName(task.source_name, { hintType: task.media_type || 'auto' });
+    let media = { ...guess, specs: guess.specs };
+    let aiUsed = false;
+
+    if (aiConfigured() && s.ai.useForParsing !== false) {
+      step(taskId, 'AI 初级清洗文件名…', 'info', { stage: 'ai', progress: 10 });
+      try {
+        const r = await preParse(task.source_name, guess);
+        if (r?.ok) {
+          aiUsed = true;
+          media = { ...r.media, specs: guess.specs };
+          step(taskId, `AI 识别为《${media.title}》${media.year ? ` (${media.year})` : ''}`, 'info');
+        } else if (r) {
+          step(taskId, `AI 解析不可用：${r.reason}，使用本地解析`, 'warn');
+        }
+      } catch (err) {
+        step(taskId, `AI 服务异常：${err.message}，使用本地解析`, 'warn');
+      }
+    }
+
+    if (!media.title) throw new Error('无法从文件名解析出片名，请手动指定');
+
+    step(
+      taskId,
+      `本地解析：《${media.title}》${media.year ? ` (${media.year})` : ''} · ${
+        media.mediaType === 'tv' ? `S${media.season || 1}E${media.episode ?? '?'}` : '电影'
+      }`
+    );
+
+    /* ---------------- 2. TMDB 匹配 ---------------- */
+    let details = null;
+    let confidence = media.confidence || 0;
+
+    if (override?.tmdbId) {
+      step(taskId, `使用手动指定的 TMDB ID：${override.tmdbId}`);
+      details = await getDetails(override.mediaType || media.mediaType, override.tmdbId, {
+        language: s.tmdb.language,
+      });
+      confidence = 1;
+      media = {
+        ...media,
+        mediaType: details.mediaType,
+        title: details.title,
+        year: details.year,
+        season: override.season ?? media.season,
+        episode: override.episode ?? media.episode,
+        episodeTitle: override.episodeTitle ?? media.episodeTitle,
+      };
+    } else {
+      updateTask(taskId, { stage: 'search', progress: 22, message: 'TMDB 检索中' });
+      const { best, tried } = await findMatch(media, s.tmdb.minConfidence);
+      if (!best) {
+        throw new Error(
+          `TMDB 没有找到匹配结果（查询：${media.title}${media.year ? ` / ${media.year}` : ''}）`
+        );
+      }
+      confidence = best.score;
+      if (best.score < s.tmdb.minConfidence) {
+        updateTask(taskId, {
+          status: 'review',
+          stage: 'search',
+          progress: 30,
+          message: `匹配度偏低（${Math.round(best.score * 100)}%）：${best.title}${
+            best.year ? ` (${best.year})` : ''
+          }，可手动指定`,
+          media_type: media.mediaType,
+          title: media.title,
+          year: media.year,
+        });
+        addStepOnly(
+          taskId,
+          `候选里最接近的是《${best.title}》(${best.year || '年份未知'})，置信度 ${Math.round(best.score * 100)}%，低于阈值 ${Math.round(
+            s.tmdb.minConfidence * 100
+          )}%，已转入待确认`,
+          'warn'
+        );
+        return { ok: false, needsReview: true, best };
+      }
+      step(
+        taskId,
+        `TMDB 匹配成功：《${best.title}》(${best.year || '?'}) · 置信度 ${Math.round(best.score * 100)}%`,
+        'info',
+        { stage: 'search', progress: 30 }
+      );
+      media = {
+        ...media,
+        mediaType: best.mediaType,
+        title: best.title,
+        originalTitle: best.originalTitle,
+        year: best.year || media.year,
+        tmdbId: best.tmdbId,
+      };
+      details = await getDetails(best.mediaType, best.tmdbId, { language: s.tmdb.language });
+    }
+
+    if (!details) throw new Error('获取 TMDB 详情失败');
+
+    media.title = details.title || media.title;
+    media.originalTitle = details.originalTitle || media.originalTitle;
+    media.year = details.year || media.year;
+    media.tmdbId = details.tmdbId;
+    media.tvdbId = details.tvdbId;
+    media.imdbId = details.imdbId;
+    media.collection = details.collection;
+
+    /* ---------------- 3. 目标路径 ---------------- */
+    // 剧集需要先拿到单集标题，命名模板里会用到 ${episodeTitle}
+    let episodeMeta = null;
+    if (details.mediaType === 'tv' && media.episode && details.tmdbId) {
+      episodeMeta = await getEpisode(details.tmdbId, media.season ?? 1, media.episode, {
+        language: s.tmdb.language,
+      }).catch(() => null);
+      if (episodeMeta?.title && !media.episodeTitle) media.episodeTitle = episodeMeta.title;
+    }
+
+    const lib = pickLibrary(details.mediaType);
+    if (!lib) {
+      throw new Error(
+        `未配置${details.mediaType === 'tv' ? '剧集' : '电影'}媒体库路径，请先在「媒体库」中添加`
+      );
+    }
+    if (!(await pathExists(lib.path))) {
+      throw new Error(`媒体库路径不可访问：${lib.path}`);
+    }
+
+    const ext = path.extname(task.source_name) || '.mkv';
+    const target = buildTarget({
+      media,
+      libraryPath: lib.path,
+      namingConfig: s.naming,
+      ext,
+    });
+
+    updateTask(taskId, {
+      stage: 'transfer',
+      progress: 42,
+      media_type: details.mediaType,
+      title: details.title,
+      original_title: details.originalTitle,
+      year: details.year,
+      season: media.season ?? null,
+      episode: media.episode ?? null,
+      episode_title: media.episodeTitle ?? null,
+      tmdb_id: details.tmdbId,
+      confidence,
+      ai_used: aiUsed ? 1 : 0,
+      dest_dir: target.dir,
+      message: '准备转移文件',
+    });
+
+    /* ---------------- 4. 转移 ---------------- */
+    let destPath = path.join(target.dir, target.fileName);
+    if (s.transfer.mode === 'move' || s.transfer.mode === 'hardlink') {
+      // 源文件与目标相同时直接复用
+      if (path.resolve(task.source_path) === path.resolve(destPath)) {
+        step(taskId, '源文件已在目标位置，跳过转移', 'warn');
+      }
+    }
+
+    if (path.resolve(task.source_path) !== path.resolve(destPath)) {
+      const result = await transfer(task.source_path, destPath, {
+        mode: s.transfer.mode,
+        conflict: s.transfer.conflict,
+      });
+      destPath = result.destPath;
+      const labels = {
+        move: '移动',
+        hardlink: '硬链接',
+        copy: '复制',
+        symlink: '软链接',
+        'copy-fallback': '硬链接不可用已复制',
+        'move-fallback': '软链接不可用已移动',
+      };
+      const actionNote =
+        result.action === 'renamed' ? '（目标已存在，已自动改名）' : result.overwritten ? '（已覆盖）' : '';
+      step(taskId, `文件已${labels[result.mode] || result.mode}到媒体库${actionNote}`, 'info', {
+        progress: 62,
+        stage: 'nfo',
+      });
+
+      if (s.transfer.keepSidecarSubs) {
+        const sidecars = findSidecars(task.source_path);
+        if (sidecars.length) {
+          const moved = await transferSidecars(sidecars, destPath);
+          if (moved.length) step(taskId, `已同步 ${moved.length} 个字幕文件`);
+        }
+      }
+      if (s.transfer.removeEmptyDirs) {
+        await cleanupEmptyDirs(path.dirname(task.source_path), task.source_dir).catch(() => {});
+      }
+    }
+
+    updateTask(taskId, {
+      dest_path: destPath,
+      stage: 'nfo',
+      progress: 72,
+      message: '写入元数据',
+    });
+
+    /* ---------------- 5. NFO + 图片 ---------------- */
+    const destDir = path.dirname(destPath);
+    const destBase = path.basename(destPath, path.extname(destPath));
+    const overwrite = s.transfer.overwriteNfo !== false;
+
+    if (s.transfer.writeNfo !== false) {
+      try {
+        if (details.mediaType === 'tv') {
+          const showDir = path.dirname(destDir);
+          const showNfo = path.join(showDir, 'tvshow.nfo');
+          if (overwrite || !fs.existsSync(showNfo)) writeNfo(showNfo, buildTvShowNfo(details));
+          let episodeInfo = {
+            season: media.season ?? 1,
+            episode: media.episode ?? 1,
+            title: media.episodeTitle || '',
+            overview: '',
+            airDate: '',
+            stillPath: null,
+            baseName: destBase,
+          };
+          if (episodeMeta) {
+            episodeInfo = { ...episodeInfo, ...episodeMeta, title: episodeMeta.title || episodeInfo.title };
+          }
+          writeNfo(path.join(destDir, `${destBase}.nfo`), buildEpisodeNfo(details, episodeInfo, media.specs));
+          step(taskId, '已写入剧集 NFO');
+          if (s.transfer.downloadImages !== false) {
+            const artwork = chooseArtwork(details, s.tmdb.language);
+            await writeImages({
+              details,
+              artwork: { ...artwork, still: episodeInfo.stillPath },
+              dir: destDir,
+              baseName: destBase,
+              isMovie: false,
+              overwrite: false,
+            });
+            await writeImages({
+              details,
+              artwork,
+              dir: showDir,
+              baseName: null,
+              isMovie: false,
+              overwrite: false,
+            });
+          }
+        } else {
+          writeNfo(path.join(destDir, `${destBase}.nfo`), buildMovieNfo(details, media.specs));
+          step(taskId, '已写入电影 NFO');
+          if (s.transfer.downloadImages !== false) {
+            const artwork = chooseArtwork(details, s.tmdb.language);
+            await writeImages({ details, artwork, dir: destDir, baseName: destBase, isMovie: true, overwrite: false });
+          }
+        }
+      } catch (err) {
+        step(taskId, `元数据写入部分失败：${err.message}`, 'warn');
+      }
+    }
+
+    /* ---------------- 6. 完成 ---------------- */
+    updateTask(taskId, {
+      status: 'done',
+      stage: 'done',
+      progress: 100,
+      dest_path: destPath,
+      message: '刮削完成',
+    });
+    step(taskId, `完成：${destPath.replace(/\\/g, '/')}`, 'success');
+    log.info(`刮削完成：${task.source_name} → ${destPath}`);
+
+    if (s.notify.on.done) {
+      notify({
+        title: '刮削完成',
+        body: `${details.title}${details.year ? ` (${details.year})` : ''}${
+          details.mediaType === 'tv' ? ` · S${String(media.season || 1).padStart(2, '0')}E${String(media.episode || 1).padStart(2, '0')}` : ''
+        }`,
+        level: 'success',
+        task: getTask(taskId),
+      });
+    }
+    broadcast('stats', summary());
+    return { ok: true, destPath };
+  } catch (err) {
+    const message = err.message || String(err);
+    const networkish = /网络|timeout|超时|ECONN|ENOTFOUND|EAI_AGAIN|socket|aborted/i.test(message);
+    log.error(`任务 #${taskId} 失败`, message);
+    addStepOnly(taskId, `失败：${message}`, 'error');
+    if (networkish && attempts < 3) {
+      updateTask(taskId, {
+        status: 'pending',
+        stage: 'retry',
+        message: `${message}（第 ${attempts} 次尝试，稍后自动重试）`,
+      });
+      return { ok: false, willRetry: true, error: message };
+    }
+    updateTask(taskId, { status: 'failed', stage: 'failed', message });
+    if (settings().notify.on.failed) {
+      notify({ title: '刮削失败', body: message, level: 'error', task: getTask(taskId) });
+    }
+    broadcast('stats', summary());
+    return { ok: false, error: message };
+  }
+}
