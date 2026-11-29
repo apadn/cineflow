@@ -22,7 +22,7 @@
 | 媒体服务器 | Emby / Jellyfin 影片数、剧集数、在线会话、继续观看、最近入库、用户数；媒体库磁盘用量 |
 | 网络诊断 | DNS、TMDB API、图片 CDN、TMDB 官网、代理、AI 服务、媒体服务器逐项测试，显示延迟与代理命中 |
 | 代理 | HTTP / SOCKS 代理，可分别作用于 TMDB / AI / 通知 / 媒体服务器，支持 no-proxy 白名单 |
-| 访问保护 | 可选单用户登录（scrypt 密码哈希 + HMAC 签名 Cookie） |
+| 访问保护 | 首次启动强制设置管理员账号，全部接口需登录；scrypt 加盐哈希 + HMAC 签名 HttpOnly Cookie；登录失败锁定、改密自动踢掉其他设备 |
 
 ---
 
@@ -47,17 +47,21 @@ Docker Hub / npm 官方源 / Debian 源拉不动时，用镜像站作为构建�
 docker build \
   --build-arg NODE_IMAGE=docker.1ms.run/library/node:22-bookworm-slim \
   --build-arg NPM_REGISTRY=https://registry.npmmirror.com \
+  --build-arg NPM_MIRROR=https://registry.npmmirror.com/-/binary \
   --build-arg APT_MIRROR=mirrors.aliyun.com \
   -t cineflow:1.0.0 .
 ```
 
-`NODE_IMAGE` 换前缀即可（`dockerpull.org`、`hub.rat.dev` 同理）；`APT_MIRROR` 只影响构建阶段的编译依赖，不进运行镜像。
+- `NODE_IMAGE` 换前缀即可（`dockerpull.org`、`hub.rat.dev` 同理）
+- `NPM_MIRROR` 是**关键参数**：`better-sqlite3` 默认要从 GitHub Releases 拉预编译包、失败再 `node-gyp` 编译并从 nodejs.org 下载头文件，这两步在国内基本必卡。指向镜像后直接命中预编译二进制，整镜像 8 秒装完
+- `APT_MIRROR` 只影响构建阶段的编译依赖，不进运行镜像
 
-### 首次配置（3 步）
+### 首次配置（4 步）
 
-1. **设置 → TMDB**：填入 API Key，点「测试连接」
-2. **媒体库**：添加「监控目录」（如 `/downloads`）和「媒体库目标」（电影库 / 剧集库各一个）
-3. 丢一个视频文件到监控目录，任务页即可看到全流程
+1. **初始化管理员账号**：首次打开网页会自动进入设置页，填用户名和密码（至少 8 位）。**在此之前所有接口都不可用**，不存在"裸奔窗口"
+2. **设置 → TMDB**：填入 API Key，点「测试连接」
+3. **媒体库**：添加「监控目录」（如 `/downloads`）和「媒体库目标」（电影库 / 剧集库各一个）
+4. 丢一个视频文件到监控目录，任务页即可看到全流程
 
 > TMDB Key 申请：<https://www.themoviedb.org/settings/api>（免费）。国内网络需要代理时到 **设置 → 代理与安全** 配置。
 
@@ -180,6 +184,46 @@ Blu-?Ray.+VC-?1        Blu-?Ray.+AVC        UHD.+blu-?ray.+HEVC
 
 ---
 
+## 账号与访问保护
+
+默认开启登录，首次启动必须先初始化管理员账号。
+
+### 保护范围
+
+| 公开 | 需要登录 |
+| --- | --- |
+| `/api/health`（健康检查，容器探活用） | 其余全部 `/api/*`，含任务、设置、媒体库、文件浏览、SSE |
+| `/api/auth/me`、`/api/auth/login`、`/api/auth/setup` | |
+
+前端静态资源本身公开（不含任何业务数据），但任何接口调用都会被拦。
+
+### 安全机制
+
+- **口令存储**：scrypt 加盐哈希（16 字节 salt / 64 字节摘要），不落明文
+- **会话**：HMAC-SHA256 签名的 HttpOnly + SameSite=Lax Cookie，脚本读不到；默认 7 天有效，使用中自动滑动续期
+- **防爆破**：同一 IP + 用户名连续失败 5 次锁定 5 分钟，之后每次翻倍（10 / 20 / 60 分钟封顶）；同一 IP 15 分钟内失败 20 次锁 15 分钟，防止换用户名撞库
+- **恒定时间比较**：用户名与口令校验都走 `timingSafeEqual`，无法通过响应时间探测
+- **改密即失效**：改密码会轮换签名密钥，其他设备上的旧会话立刻作废，当前设备自动续签
+- **改安全设置需原密码**：改用户名、改密码、关闭登录都必须输入当前密码，防止会话被盗后直接夺取控制权
+- **安全响应头**：CSP（`script-src 'self'`，禁外链脚本）、`X-Frame-Options: DENY`、`nosniff`、`Referrer-Policy`
+- **反代场景**：若前面挂了 HTTPS 反代，设置 `TRUST_PROXY=1`，Cookie 会自动加上 `Secure` 并按 `X-Forwarded-For` 识别真实 IP
+
+### 忘记密码
+
+```bash
+docker run ... -e RESET_AUTH=1 cineflow   # 启动一次即可
+```
+
+启动后密码被清空、鉴权自动开启，打开网页会重新进入初始化流程。清掉该环境变量再正常启动即可。
+
+> 这个通道只对能改容器环境变量的人有效（等同宿主机权限），比留后门安全。
+
+### 不建议关闭登录
+
+设置 → 网络 → 访问保护里可以关闭，但需要输入当前密码，且关闭后同网段任何人都能操作（包括删任务、改媒体库路径）。仅在本机调试时临时关闭。
+
+---
+
 ## 架构
 
 ```
@@ -200,6 +244,7 @@ scripts/                  # 解析单测 + 端到端流水线测试（mock TMDB�
 
 ```bash
 npm run test:parse     # 文件名解析 / 命名模板 / 过滤规则语法
+npm run test:auth      # 初始化 / 登录 / 防爆破 / 改密失效 / 权限开关 / 旧配置迁移
 npm run test:pipeline  # 端到端：mock TMDB → 监控 → 转移 → NFO/图片
 ```
 
@@ -229,5 +274,6 @@ Web「系统 → 运行日志」，或宿主机 `./config/logs/app.log`。
 
 ## 安全提示
 
-- 默认无登录，请勿直接暴露到公网；需要时在「代理与安全」开启访问保护
-- API Key 保存在 `/data/cineflow.db`，请妥善保护该目录
+- 默认强制登录，首次启动必须初始化账号；但**没有 HTTPS 时密码是明文传输**，暴露公网请务必挂反向代理加 TLS
+- API Key 以明文保存在 `/data/cineflow.db`，请妥善保护 `./config` 目录（含数据库与日志）
+- 管理员密码忘记时用 `RESET_AUTH=1` 重置，不要图省事把鉴权关掉

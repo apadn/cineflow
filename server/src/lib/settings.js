@@ -135,10 +135,11 @@ export const DEFAULTS = {
     apiKey: '',
   },
   security: {
-    authEnabled: false,
+    authEnabled: true,
     username: 'admin',
     passwordHash: '',
     secret: '',
+    sessionDays: 7,
   },
 };
 
@@ -167,6 +168,12 @@ export function loadSettings() {
   }
   if (!merged.security.secret) {
     merged.security.secret = crypto.randomBytes(32).toString('hex');
+    setSettingRow('security', merged.security);
+  }
+  // 迁移：从未设置过密码的旧配置一律强制开启鉴权并进入初始化流程，
+  // 避免升级后仍以「无密码 + 免登录」状态暴露在局域网上。
+  if (!merged.security.passwordHash && merged.security.authEnabled === false) {
+    merged.security.authEnabled = true;
     setSettingRow('security', merged.security);
   }
   return merged;
@@ -215,6 +222,7 @@ export function publicSettings() {
     authEnabled: s.security.authEnabled,
     username: s.security.username,
     hasPassword: Boolean(s.security.passwordHash),
+    sessionDays: s.security.sessionDays,
   };
   return s;
 }

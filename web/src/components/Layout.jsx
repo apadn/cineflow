@@ -6,12 +6,14 @@ import {
   FolderTree,
   LayoutDashboard,
   ListVideo,
+  LogOut,
   Settings2,
   Wifi,
   WifiOff,
 } from 'lucide-react';
 import { cx } from './ui';
 import { useLive } from '../lib/store';
+import { api } from '../lib/api';
 
 const NAV = [
   { to: '/', label: '概览', icon: LayoutDashboard, end: true },
@@ -21,7 +23,12 @@ const NAV = [
   { to: '/system', label: '系统', icon: Activity },
 ];
 
-export default function Layout() {
+async function logout() {
+  await api.post('/api/auth/logout').catch(() => {});
+  window.location.reload();
+}
+
+export default function Layout({ auth }) {
   const { stats, queue, connected, system } = useLive();
   const location = useLocation();
   const active = queue.running.length + queue.waiting.length;
@@ -91,12 +98,23 @@ export default function Layout() {
             <StatusLine label="代理" ok={system?.proxyEnabled} neutral={!system?.proxyEnabled} />
             <StatusLine label="媒体服务器" ok={system?.mediaServerEnabled} neutral={!system?.mediaServerEnabled} />
           </div>
-          <div className="px-1 pt-1 text-[10px] text-ink-300">v{system?.version || '1.0.0'}</div>
+          <div className="flex items-center justify-between px-1 pt-1">
+            <span className="text-[10px] text-ink-300">{system?.version ? `v${system.version}` : ''}</span>
+            {auth?.hasPassword && auth?.authEnabled ? (
+              <button
+                onClick={logout}
+                className="flex items-center gap-1 rounded-[7px] px-1.5 py-1 text-[10.5px] text-ink-400 transition-colors hover:bg-black/[0.05] hover:text-[#d70015]"
+              >
+                <LogOut size={10} />
+                退出登录
+              </button>
+            ) : null}
+          </div>
         </div>
       </aside>
 
       <div className="min-w-0 flex-1">
-        <MobileNav current={location.pathname} />
+        <MobileNav current={location.pathname} onLogout={auth?.hasPassword && auth?.authEnabled ? logout : null} />
         <main className="mx-auto w-full max-w-[1220px] px-5 pb-16 pt-7 md:px-8 md:pt-9">
           <Outlet />
         </main>
@@ -117,7 +135,7 @@ function StatusLine({ label, ok, neutral }) {
   );
 }
 
-function MobileNav({ current }) {
+function MobileNav({ current, onLogout }) {
   return (
     <div className="sticky top-0 z-30 flex items-center gap-1 overflow-x-auto border-b border-black/[0.05] bg-white/80 px-3 py-2 backdrop-blur-xl no-scrollbar md:hidden">
       <div className="mr-2 flex h-7 w-7 items-center justify-center rounded-[8px] bg-[#0a84ff] text-white">
@@ -138,6 +156,15 @@ function MobileNav({ current }) {
           {item.label}
         </NavLink>
       ))}
+      {onLogout ? (
+        <button
+          onClick={onLogout}
+          aria-label="退出登录"
+          className="ml-auto shrink-0 rounded-[9px] p-1.5 text-ink-400 active:bg-black/[0.05]"
+        >
+          <LogOut size={14} />
+        </button>
+      ) : null}
     </div>
   );
 }

@@ -1,10 +1,11 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { settings, normalizePaths } from './lib/settings.js';
+import { settings, normalizePaths, saveSettings, invalidateSettings } from './lib/settings.js';
 import { log } from './lib/logger.js';
 import { addClient, broadcast } from './lib/events.js';
-import { authMiddleware } from './lib/auth.js';
+import { authMiddleware, rotateSecret } from './lib/auth.js';
+import { VERSION } from './lib/version.js';
 import { pruneSeen, summary } from './lib/tasks.js';
 import { authRouter, settingsRouter } from './routes/settings.js';
 import { tasksRouter } from './routes/tasks.js';
@@ -21,15 +22,33 @@ app.use(express.json({ limit: '4mb' }));
 app.locals.logger = { log };
 app.locals.restartWatchers = restartWatchers;
 
+if (process.env.TRUST_PROXY === '1') app.set('trust proxy', true);
+
+const CSP = [
+  "default-src 'self'",
+  "img-src 'self' data: blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "script-src 'self'",
+  "connect-src 'self'",
+  "font-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+].join('; ');
+
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Content-Security-Policy', CSP);
+  // 仅对本机/局域网 HTTP 提供服务时无需 HSTS；反代启用 HTTPS 后自动带上 Secure Cookie
   next();
 });
 
 /* ---------------- 公开接口 ---------------- */
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, uptime: Math.round(process.uptime()), version: '1.0.0' });
+  res.json({ ok: true, uptime: Math.round(process.uptime()), version: VERSION });
 });
 app.use('/api/auth', authRouter);
 
@@ -115,9 +134,24 @@ app.use((err, req, res, next) => {
 async function boot() {
   normalizePaths();
   pruneSeen();
+
+  // 忘记密码时的逃生通道：RESET_AUTH=1 启动一次会清空密码并回到初始化流程
+  if (process.env.RESET_AUTH === '1') {
+    saveSettings({ security: { passwordHash: '', authEnabled: true } });
+    invalidateSettings();
+    rotateSecret();
+    log.warn('RESET_AUTH=1：管理员密码已清空，请在网页上重新初始化账号');
+  }
+
   app.listen(PORT, '0.0.0.0', () => {
     log.info(`CineFlow 已启动：http://0.0.0.0:${PORT}`);
     log.info(`数据目录：${process.env.DATA_DIR || path.resolve(process.cwd(), 'data')}`);
+    const sec = settings().security;
+    if (!sec.passwordHash) {
+      log.warn('尚未初始化管理员账号，请打开网页完成设置（在此之前所有接口不可用）');
+    } else if (!sec.authEnabled) {
+      log.warn('访问保护已关闭，局域网内任何人无需登录即可使用');
+    }
   });
 
   recoverOnBoot();

@@ -6,6 +6,7 @@ services:
       # args:
       #   NODE_IMAGE: docker.1ms.run/library/node:22-bookworm-slim
       #   NPM_REGISTRY: https://registry.npmmirror.com
+      #   NPM_MIRROR: https://registry.npmmirror.com/-/binary
       #   APT_MIRROR: mirrors.aliyun.com
     image: cineflow:latest
     container_name: cineflow
@@ -17,6 +18,10 @@ services:
       # 以宿主 UID/GID 写入媒体库（群晖常见 1026:100，unRAID 99:100）
       - PUID=1000
       - PGID=1000
+      # 前面挂了 HTTPS 反代时打开：Cookie 自动加 Secure，并按 X-Forwarded-For 取真实 IP
+      # - TRUST_PROXY=1
+      # 忘记管理员密码时临时设为 1 启动一次，登录被重置为「待初始化」
+      # - RESET_AUTH=1
     volumes:
       # 配置 / 数据库 / 日志
       - ./config:/data

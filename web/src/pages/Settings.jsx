@@ -1108,7 +1108,13 @@ function NetworkTab({ settings, setField, persist, saving, reload }) {
   const p = settings.proxy;
   const [testing, setTesting] = useState(false);
   const [results, setResults] = useState(null);
-  const [sec, setSec] = useState({ username: settings.security?.username || 'admin', password: '', authEnabled: Boolean(settings.security?.authEnabled) });
+  const [sec, setSec] = useState({
+    username: settings.security?.username || 'admin',
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+    authEnabled: Boolean(settings.security?.authEnabled),
+  });
   const toast = useToast();
 
   const runTest = async () => {
@@ -1125,14 +1131,23 @@ function NetworkTab({ settings, setField, persist, saving, reload }) {
   };
 
   const saveSecurity = async () => {
+    if (sec.newPassword && sec.newPassword !== sec.confirmPassword) {
+      toast.error('两次输入的新密码不一致');
+      return;
+    }
+    if (!sec.currentPassword) {
+      toast.error('请输入当前密码');
+      return;
+    }
     try {
-      await api.post('/api/settings/password', {
+      const r = await api.post('/api/settings/security', {
         username: sec.username,
-        password: sec.password || undefined,
         authEnabled: sec.authEnabled,
+        currentPassword: sec.currentPassword,
+        newPassword: sec.newPassword || undefined,
       });
-      toast.success('安全设置已更新');
-      setSec((s) => ({ ...s, password: '' }));
+      toast.success(r.passwordChanged ? '密码已更新，其他设备需重新登录' : '安全设置已更新');
+      setSec((s) => ({ ...s, currentPassword: '', newPassword: '', confirmPassword: '' }));
       reload();
     } catch (err) {
       toast.error(err.message);
@@ -1239,32 +1254,56 @@ function NetworkTab({ settings, setField, persist, saving, reload }) {
       </Card>
 
       <Card className="p-4">
-        <SectionHeader title="访问保护" desc="给 Web 界面加一层登录，避免公网暴露" />
+        <SectionHeader title="访问保护" desc="登录后才能访问任何接口，避免局域网内被随意操作" />
         <div className="divide-y divide-black/[0.05]">
           <SwitchRow
             title="启用登录"
-            desc="开启后访问需输入用户名密码"
+            desc="关闭后无需账号即可访问（不推荐，仍会校验当前密码）"
             checked={sec.authEnabled}
-            onChange={(v) => {
-              setSec((s) => ({ ...s, authEnabled: v }));
-              setTimeout(saveSecurity, 0);
-            }}
+            onChange={(v) => setSec((s) => ({ ...s, authEnabled: v }))}
           />
         </div>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <Field label="用户名">
-            <Input value={sec.username} onChange={(e) => setSec((s) => ({ ...s, username: e.target.value }))} />
+            <Input
+              value={sec.username}
+              onChange={(e) => setSec((s) => ({ ...s, username: e.target.value }))}
+              autoComplete="username"
+            />
           </Field>
-          <Field label="密码" hint="留空表示不修改">
+          <Field label="当前密码" hint="修改用户名 / 密码或关闭登录时必填">
             <Input
               type="password"
-              value={sec.password}
-              onChange={(e) => setSec((s) => ({ ...s, password: e.target.value }))}
+              value={sec.currentPassword}
+              onChange={(e) => setSec((s) => ({ ...s, currentPassword: e.target.value }))}
               placeholder="••••••••"
+              autoComplete="current-password"
+            />
+          </Field>
+          <Field label="新密码" hint="留空表示不修改，至少 8 位">
+            <Input
+              type="password"
+              value={sec.newPassword}
+              onChange={(e) => setSec((s) => ({ ...s, newPassword: e.target.value }))}
+              placeholder="••••••••"
+              autoComplete="new-password"
+            />
+          </Field>
+          <Field label="确认新密码">
+            <Input
+              type="password"
+              value={sec.confirmPassword}
+              onChange={(e) => setSec((s) => ({ ...s, confirmPassword: e.target.value }))}
+              placeholder="••••••••"
+              autoComplete="new-password"
             />
           </Field>
         </div>
-        <div className="mt-3 flex justify-end">
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <p className="text-[10.5px] leading-relaxed text-ink-300">
+            会话有效期 {settings.security?.sessionDays || 7} 天，改密后其他设备自动退出。
+            忘记密码时用 <span className="mono">RESET_AUTH=1</span> 重启容器重新初始化。
+          </p>
           <Button variant="primary" icon={ShieldCheck} onClick={saveSecurity}>
             保存安全设置
           </Button>

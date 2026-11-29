@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { VERSION } from '../lib/version.js';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -138,7 +139,7 @@ systemRouter.get('/status', (req, res) => {
   const mem = process.memoryUsage();
   const s = settings();
   res.json({
-    version: process.env.APP_VERSION || '1.0.0',
+    version: VERSION,
     node: process.version,
     platform: `${process.platform} ${process.arch}`,
     uptime: Math.round(process.uptime()),

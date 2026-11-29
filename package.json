@@ -1,6 +1,6 @@
 {
   "name": "cineflow",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "CineFlow · 极简影视刮削器 (TMDB / AI 预清洗 / 自动转移 / 通知)",
@@ -13,9 +13,10 @@
     "dev": "concurrently -n server,web -c cyan,magenta \"node --watch server/src/index.js\" \"vite\"",
     "dev:server": "node --watch server/src/index.js",
     "dev:web": "vite",
-    "test": "node scripts/test-parse.mjs && node scripts/test-pipeline.mjs",
+    "test": "node scripts/test-parse.mjs && node scripts/test-auth.mjs && node scripts/test-pipeline.mjs",
     "test:parse": "node scripts/test-parse.mjs",
-    "test:pipeline": "node scripts/test-pipeline.mjs"
+    "test:pipeline": "node scripts/test-pipeline.mjs",
+    "test:auth": "node scripts/test-auth.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",
