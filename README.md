@@ -28,14 +28,14 @@
 
 ## 离线镜像部署（NAS 推荐）
 
-发布页只有 `cineflow-image-1.2.2-amd64.tar` 一个文件：linux/amd64 的 Docker 镜像包，x86-64 NAS 直接导入。
+x86-64 NAS 用发布页的 `cineflow-image-1.2.2-amd64.tar`（linux/amd64）直接导入。
 
 ```bash
 # 1. 下载镜像包到 NAS
 docker load -i cineflow-image-1.2.2-amd64.tar
 docker images | grep cineflow
 
-# 2. 写 docker-compose.yml（注意用 image，不要写 build）
+# 2. 写 docker-compose.yml
 # 3. 启动
 docker compose up -d
 
@@ -64,12 +64,6 @@ services:
 ```
 
 图形界面：DSM 7.x 的 Container Manager →「映像 → 导入」选这个 tar，创建容器时映射 8266 并挂载上述目录。
-
-> 镜像包里带 `1.2.2` 和 `latest` 两个标签，compose 写哪个都行。
-> 但如果写了 `build:`，会去找源码重新构建，离线镜像就白下了。
-
-> 发版打包用 `npm run pack:image`（自动打 `latest` 并显式导出双标签）。
-> 注意 `docker save` 只保存**传入的标签**，漏传的话包里就只有版本标签。
 
 ---
 
@@ -100,12 +94,12 @@ docker build \
 ```
 
 - `NODE_IMAGE` 换前缀即可（`dockerpull.org`、`hub.rat.dev` 同理）
-- `NPM_MIRROR` 是**关键参数**：`better-sqlite3` 默认要从 GitHub Releases 拉预编译包、失败再 `node-gyp` 编译并从 nodejs.org 下载头文件，这两步在国内基本必卡。指向镜像后直接命中预编译二进制，整镜像 8 秒装完
+- `NPM_MIRROR` 是**关键参数**：`better-sqlite3` 默认要从 GitHub Releases 拉预编译包、失败再 `node-gyp` 编译并从 nodejs.org 下载头文件，这两步在国内基本必卡。指向镜像后直接命中预编译二进制
 - `APT_MIRROR` 只影响构建阶段的编译依赖，不进运行镜像
 
 ### 首次配置（4 步）
 
-1. **初始化管理员账号**：首次打开网页会自动进入设置页，填用户名和密码（至少 8 位）。**在此之前所有接口都不可用**，不存在"裸奔窗口"
+1. **初始化管理员账号**：首次打开网页会自动进入设置页，填用户名和密码（至少 8 位）。**在此之前所有接口都不可用**
 2. **设置 → TMDB**：填入 API Key，点「测试连接」
 3. **媒体库**：添加「监控目录」（如 `/downloads`）和「媒体库目标」（电影库 / 剧集库各一个）
 4. 丢一个视频文件到监控目录，任务页即可看到全流程
@@ -193,16 +187,14 @@ ollama serve && ollama pull qwen2.5:7b
 {"title":"","titleAlt":null,"year":null,"mediaType":"movie","season":null,"episode":null,"confidence":0.9}
 ```
 
-**模型建议**：本地跑推荐 3B 以上的 Instruct 模型（Qwen2.5-3B / 7B、Llama-3.1-8B）。
-Base 模型和 1B 级别的模型经常不守 JSON 格式，虽然解析侧能兜住，但准确率会明显下降。
+**模型建议**：本地跑推荐 3B 以上的 Instruct 模型（Qwen2.5-3B / 7B、Llama-3.1-8B）。Base 与 1B 级模型常不守 JSON 格式，准确率明显下降。
 
 ### 提示词与输出容错
 
 内置提示词针对本地小模型做了裁剪：只留 6 条核心规则 + 3 个短示例，把输出格式写死在示例里。
-设置页可以展开查看全文；**自定义提示词是追加在内置提示词之后，而不是替换** —— 格式约束一旦丢掉，
-小模型基本必然跑偏。
+设置页可以展开查看全文；自定义提示词追加在内置提示词之后，而不是替换。
 
-解析侧不指望模型守规矩，四层兜底：
+解析侧四层兜底：
 
 1. 标准 JSON
 2. 从夹杂解释的文本里截取括号平衡的对象
@@ -210,8 +202,7 @@ Base 模型和 1B 级别的模型经常不守 JSON 格式，虽然解析侧能�
 4. 逐行 `key: value`
 
 拿到结果后还会做标题规范化：剔除 `(www.xxx.com)` 这类站点水印、书名号，以及点号/下划线分隔。
-`黑岛.Island.of.Greed` 会被还原成 `黑岛 Island of Greed`，再拆成中英两个查询去搜 TMDB；
-不处理这类输出会直接搜不到片。
+`黑岛.Island.of.Greed` 会被还原成 `黑岛 Island of Greed`，再拆成中英两个查询去搜 TMDB。
 
 `titleAlt` 专供二次检索：中英文都出现时 `title` 存中文名、`titleAlt` 存英文名，
 中文匹配不到会自动用英文名重搜。
@@ -285,8 +276,6 @@ docker run ... -e RESET_AUTH=1 cineflow   # 启动一次即可
 ```
 
 启动后密码被清空、鉴权自动开启，打开网页会重新进入初始化流程。清掉该环境变量再正常启动即可。
-
-> 这个通道只对能改容器环境变量的人有效（等同宿主机权限），比留后门安全。
 
 ### 不建议关闭登录
 
