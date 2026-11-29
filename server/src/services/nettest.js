@@ -1,6 +1,7 @@
 import dns from 'node:dns/promises';
 import { settings } from '../lib/settings.js';
 import { testUrl } from '../lib/http.js';
+import { imageUrl, probeImagePath } from './tmdb.js';
 
 const isBearer = (key) => /^ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\./.test(key || '');
 
@@ -55,12 +56,17 @@ export async function runNetworkTest({ customUrl } = {}) {
       id: 'tmdbImage',
       label: 'TMDB 图片 CDN',
       run: async () => {
-        const url = `${s.tmdb.imageBase.replace(/\/+$/, '')}/w92/`;
-        const r = await testUrl(url, { scope: 'tmdb', timeoutMs: 12000 });
+        const probe = await probeImagePath();
+        const r = await testUrl(imageUrl(probe, 'w92'), { scope: 'tmdb', timeoutMs: 12000 });
+        let message;
+        if (r.ok) message = `正常 · HTTP ${r.status}`;
+        else if (r.status === 0) message = `不可达：${r.note}`;
+        else if (r.status === 403 || r.status === 404) message = `HTTP ${r.status}（CDN 可达，图片路径无效）`;
+        else message = `HTTP ${r.status}（CDN 可达）`;
         return {
-          ok: r.ok || r.status === 403,
+          ok: r.ok || r.status === 403 || r.status === 404,
           latency: r.ms,
-          message: r.ok ? `正常 · HTTP ${r.status}` : `HTTP ${r.status}（可达）`,
+          message,
           status: r.status,
           proxied: Boolean(proxyInfo('tmdb')),
         };

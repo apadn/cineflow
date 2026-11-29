@@ -1,6 +1,6 @@
 {
   "name": "cineflow",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "type": "module",
   "description": "CineFlow · 极简影视刮削器 (TMDB / AI 预清洗 / 自动转移 / 通知)",
@@ -13,10 +13,12 @@
     "dev": "concurrently -n server,web -c cyan,magenta \"node --watch server/src/index.js\" \"vite\"",
     "dev:server": "node --watch server/src/index.js",
     "dev:web": "vite",
-    "test": "node scripts/test-parse.mjs && node scripts/test-ai.mjs && node scripts/test-ai-live.mjs && node scripts/test-auth.mjs && node scripts/test-pipeline.mjs",
+    "test": "node scripts/test-parse.mjs && node scripts/test-ai.mjs && node scripts/test-ai-live.mjs && node scripts/test-auth.mjs && node scripts/test-notify.mjs && node scripts/test-image.mjs && node scripts/test-pipeline.mjs",
     "test:parse": "node scripts/test-parse.mjs",
     "test:pipeline": "node scripts/test-pipeline.mjs",
     "test:auth": "node scripts/test-auth.mjs",
+    "test:notify": "node scripts/test-notify.mjs",
+    "test:image": "node scripts/test-image.mjs",
     "pack:image": "sh scripts/pack-image.sh",
     "test:ai": "node scripts/test-ai.mjs && node scripts/test-ai-live.mjs"
   },

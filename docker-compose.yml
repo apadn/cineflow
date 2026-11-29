@@ -8,7 +8,7 @@ services:
       #   NPM_REGISTRY: https://registry.npmmirror.com
       #   NPM_MIRROR: https://registry.npmmirror.com/-/binary
       #   APT_MIRROR: mirrors.aliyun.com
-    image: cineflow:latest
+    image: ghcr.io/apadn/cineflow:latest
     container_name: cineflow
     restart: unless-stopped
     ports:

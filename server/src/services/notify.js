@@ -40,6 +40,41 @@ export const CHANNEL_TYPES = [
     ] },
 ];
 
+export function formatSize(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return '未知';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let v = n;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  const text = i === 0 ? String(Math.round(v)) : v.toFixed(2).replace(/\.?0+$/, '');
+  return `${text} ${units[i]}`;
+}
+
+export function qualityText(specs = {}) {
+  const parts = [specs.resolution, specs.videoFormat, specs.videoCodec, specs.hdr].filter(Boolean);
+  return parts.length ? parts.join(' ') : '未知';
+}
+
+/** 入库通知：主题「片名-已入库」，正文只放类别/评分/大小/质量 */
+export function buildDoneNotify({ details, media, size }) {
+  const isTv = details.mediaType === 'tv';
+  const ep = isTv
+    ? ` S${String(media.season || 1).padStart(2, '0')}E${String(media.episode || 1).padStart(2, '0')}`
+    : '';
+  const title = `${details.title}${ep}-已入库`;
+  const lines = [
+    `类别：${(details.genres || []).join(' / ') || '未知'}`,
+    `评分：${details.rating ? Number(details.rating).toFixed(1) : '暂无'}`,
+    `大小：${formatSize(size)}`,
+    `质量：${qualityText(media.specs)}`,
+  ];
+  return { title, body: lines.join('\n') };
+}
+
 const SCOPE = 'notify';
 
 async function post(url, { json, body, headers = {}, timeoutMs = 15000 } = {}) {
