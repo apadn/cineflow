@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, Check, Info, Loader2, X } from 'lucide-react';
 import { statusMeta } from '../lib/format';
 
@@ -250,29 +251,33 @@ export function Modal({ open, onClose, title, desc, children, footer, width = 'm
   }, [open, onClose]);
 
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  // 挂到 body：避免祖先上的 transform / backdrop-filter / overflow 让 fixed 失效而错位
+  return createPortal(
+    <div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain">
       <div
-        className="absolute inset-0 bg-ink-950/25 backdrop-blur-[2px] animate-[fade-up_.2s_ease]"
+        className="fixed inset-0 bg-ink-950/25 backdrop-blur-[2px] animate-[fade-up_.2s_ease]"
         onClick={onClose}
       />
-      <div
-        className={cx(
-          'relative w-full overflow-hidden rounded-[20px] bg-white shadow-pop animate-fade-up',
-          width
-        )}
-      >
-        <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-5">
-          <div>
-            <h3 className="text-[16px] font-semibold text-ink-900">{title}</h3>
-            {desc ? <p className="mt-0.5 text-[12px] text-ink-400">{desc}</p> : null}
+      <div className="relative flex min-h-full items-center justify-center p-4">
+        <div
+          className={cx(
+            'relative w-full overflow-hidden rounded-[20px] bg-white shadow-pop animate-fade-up',
+            width
+          )}
+        >
+          <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-5">
+            <div>
+              <h3 className="text-[16px] font-semibold text-ink-900">{title}</h3>
+              {desc ? <p className="mt-0.5 text-[12px] text-ink-400">{desc}</p> : null}
+            </div>
+            <IconButton icon={X} label="关闭" onClick={onClose} />
           </div>
-          <IconButton icon={X} label="关闭" onClick={onClose} />
+          <div className="max-h-[65vh] overflow-y-auto px-5 pb-2">{children}</div>
+          {footer ? <div className="flex justify-end gap-2 border-t border-black/[0.06] px-5 py-3.5">{footer}</div> : null}
         </div>
-        <div className="max-h-[65vh] overflow-y-auto px-5 pb-2">{children}</div>
-        {footer ? <div className="flex justify-end gap-2 border-t border-black/[0.06] px-5 py-3.5">{footer}</div> : null}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
