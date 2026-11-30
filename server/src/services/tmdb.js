@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { settings } from '../lib/settings.js';
 import { request, requestJson, requestBuffer, testUrl, HttpError } from '../lib/http.js';
-import { similarity, pick } from '../lib/util.js';
+import { similarity, pick, sleep } from '../lib/util.js';
 
 const isBearer = (key) => /^ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\./.test(key || '');
 
@@ -271,6 +271,67 @@ export async function saveImage(filePath, destFile, { size = 'original' } = {}) 
   fs.mkdirSync(path.dirname(destFile), { recursive: true });
   fs.writeFileSync(destFile, buffer);
   return destFile;
+}
+
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** 校验图片文件：存在、体积正常、且头部是 JPEG / PNG / WEBP（防半截文件与 404 页面） */
+export function isValidImage(file, { minBytes = 1024 } = {}) {
+  try {
+    const st = fs.statSync(file);
+    if (!st.isFile() || st.size < minBytes) return false;
+    const fd = fs.openSync(file, 'r');
+    const head = Buffer.alloc(12);
+    const read = fs.readSync(fd, head, 0, 12, 0);
+    fs.closeSync(fd);
+    if (read < 4) return false;
+    const jpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+    const png = head.subarray(0, 8).equals(PNG_MAGIC);
+    const webp =
+      head.subarray(0, 4).toString('ascii') === 'RIFF' && head.subarray(8, 12).toString('ascii') === 'WEBP';
+    return jpeg || png || webp;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 下载图片并校验，失败自动重试；最后一次回退到 original 尺寸再试。
+ * 返回 { ok, path, bytes, attempts, error }
+ */
+export async function saveImageVerified(
+  filePath,
+  destFile,
+  { size = 'original', retries = 2, delayMs = 1500, downloader = saveImage } = {}
+) {
+  let lastError = null;
+  let attempts = 0;
+
+  for (let i = 0; i <= retries; i += 1) {
+    attempts = i + 1;
+    const useSize = i === retries && size !== 'original' ? 'original' : size;
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      await downloader(filePath, destFile, { size: useSize });
+      if (isValidImage(destFile)) {
+        return { ok: true, path: destFile, bytes: fs.statSync(destFile).size, attempts };
+      }
+      lastError = new Error('下载内容不是有效图片');
+    } catch (err) {
+      lastError = err;
+    }
+    try {
+      fs.unlinkSync(destFile);
+    } catch {
+      /* 没有残留文件 */
+    }
+    if (i < retries) {
+      // eslint-disable-next-line no-await-in-loop
+      await sleep(delayMs);
+    }
+  }
+
+  return { ok: false, path: destFile, attempts, error: lastError?.message || '未知错误' };
 }
 
 export async function testTmdb() {

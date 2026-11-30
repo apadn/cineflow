@@ -18,10 +18,14 @@ for (const d of [DATA, DL, MOVIES, TV]) fs.mkdirSync(d, { recursive: true });
 
 const PORT = 8267;
 const MOCK = 8899;
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AL+2wUJAAAAAElFTkSuQmCC',
-  'base64'
-);
+const PNG = Buffer.concat([
+  Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AL+2wUJAAAAAElFTkSuQmCC',
+    'base64'
+  ),
+  // 补足体积，模拟真实海报（真实 CDN 返回几十 KB，校验要求 ≥ 1KB）
+  Buffer.alloc(4096, 0),
+]);
 
 const MOVIE = {
   id: 603,
