@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "CineFlow · 极简影视刮削器 (TMDB / AI 预清洗 / 自动转移 / 通知)",
+  "license": "MIT",
   "engines": {
     "node": ">=20"
   },
