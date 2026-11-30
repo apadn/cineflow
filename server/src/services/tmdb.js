@@ -3,6 +3,7 @@ import path from 'node:path';
 import { settings } from '../lib/settings.js';
 import { request, requestJson, requestBuffer, testUrl, HttpError } from '../lib/http.js';
 import { similarity, pick, sleep } from '../lib/util.js';
+import { Converter } from 'opencc-js/t2cn';
 
 const isBearer = (key) => /^ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\./.test(key || '');
 
@@ -113,9 +114,58 @@ export function pickBest(candidates, query, limit = 5) {
 
 /* ------------------------------- 详情 ------------------------------- */
 
+const CJK = /[\u3400-\u9fff\uf900-\ufaff]/;
+export const hasCJK = (text) => CJK.test(String(text || ''));
+
+let t2sConverter = null;
+/** 繁体转简体；TMDB 的港台片中文名多为繁体（雾城 2），入库统一成简体 */
+export function toSimplified(text) {
+  if (!text || !hasCJK(text)) return text;
+  let out = text;
+  try {
+    if (!t2sConverter) t2sConverter = Converter({ from: 'hk', to: 'cn' });
+    out = t2sConverter(text);
+  } catch {
+    /* 转换不可用时保持原文 */
+  }
+  // 中文与数字之间的空格去掉：雾城 2 → 雾城2
+  return out.replace(/([\u4e00-\u9fff])\s+(\d)/g, '$1$2').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * 标题本地化。TMDB 的 zh-CN 数据常常缺失：主查询返回英文 title，
+ * 中文名只存在 alternative_titles 里（例如 Mist City 2 → 雾城2）。
+ * 优先级：主标题含中文 → 别名里的中文（CN > HK > TW）→ 主标题 → 原名。
+ */
+export function pickTitle(data, mediaType, originalTitle) {
+  const primary = pick(data, ['title', 'name'], '');
+  const altList =
+    (mediaType === 'tv' ? data.alternative_titles?.results : data.alternative_titles?.titles) || [];
+  const regionRank = (r) => (r === 'CN' ? 0 : r === 'HK' ? 1 : r === 'TW' ? 2 : r === 'SG' ? 3 : 4);
+  const isZh = (code) => {
+    const v = String(code || '').toLowerCase();
+    return v.startsWith('zh') || v === 'cn'; // TMDB 里有大量条目把中文记成 cn
+  };
+  const zhAlts = altList
+    .filter((a) => a?.title && (/^(CN|HK|TW|SG)$/i.test(a.iso_3166_1 || '') || isZh(a.iso_639_1)))
+    .sort((a, b) => regionRank(a.iso_3166_1) - regionRank(b.iso_3166_1))
+    .map((a) => a.title);
+
+  // translations 往往比 alternative_titles 更全，作为第二顺位来源
+  const zhTrans = (data.translations?.translations || [])
+    .filter((t) => t?.data?.title && isZh(t.iso_639_1))
+    .sort((a, b) => regionRank(a.iso_3166_1) - regionRank(b.iso_3166_1))
+    .map((t) => t.data.title);
+
+  for (const text of [primary, ...zhTrans, ...zhAlts]) {
+    if (text && hasCJK(text)) return toSimplified(text);
+  }
+  return primary || originalTitle || '';
+}
+
 export async function getDetails(mediaType, tmdbId, { language } = {}) {
   const c = cfg();
-  const append = 'external_ids,images,alternative_titles,credits,release_dates,content_ratings';
+  const append = 'external_ids,images,alternative_titles,translations,credits,release_dates,content_ratings';
   const params = { append_to_response: append, include_image_language: `${(c.language || 'zh').slice(0, 2)},en,null` };
   const endpoint = mediaType === 'tv' ? `/tv/${tmdbId}` : `/movie/${tmdbId}`;
   const data = await api(endpoint, params, { language });
@@ -132,11 +182,13 @@ export async function getDetails(mediaType, tmdbId, { language } = {}) {
     certification = rel?.release_dates?.[0]?.certification || '';
   }
 
+  const originalTitle = pick(data, ['original_title', 'original_name'], '');
+
   return {
     tmdbId: data.id,
     mediaType,
-    title: pick(data, ['title', 'name'], ''),
-    originalTitle: pick(data, ['original_title', 'original_name'], ''),
+    title: pickTitle(data, mediaType, originalTitle),
+    originalTitle,
     year: Number.isFinite(year) ? year : null,
     overview: data.overview || '',
     tagline: data.tagline || '',
