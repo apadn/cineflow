@@ -8,7 +8,6 @@ export const VIDEO_EXT_RE =
 
 /** 一旦出现这些标记，后面的内容基本都不是片名 */
 const BOUNDARY_TOKENS = [
-  /\b(19|20)\d{2}\b/,
   /\b(2160p|1080p|1080i|720p|576p|480p|4k|uhd)\b/i,
   /\b\d{3,4}x\d{3,4}\b/i,
   /\b(blu-?ray|bluray|bdrip|brrip|bdremux|remux|web-?dl|web-?rip|hdtv|hdrip|dvdrip|dvd|hdcam|camrip|hdcamrip|hdtc|telesync|webdl|uhdbd|bd25|bd50)\b/i,
@@ -131,28 +130,41 @@ const EPISODE_PATTERNS = [
   { re: /(?:^|[\s._[(])\[?(\d{1,3})(?:v\d)?\]?(?=[\s._\]]|$)/, s: null, e: 1, loose: true },
 ];
 
+/** 数字后面紧跟的年份说明它是续集编号（暗战2.2001），不是集数 */
+function followedByYear(text, pos, year) {
+  if (!year) return false;
+  const rest = text.slice(pos, pos + 12);
+  return new RegExp(`^[\\s._\\-\\[\\](){}·]*${year}(?!\\d)`).test(rest);
+}
+
 /**
  * @param {string} text  已去掉括号标签的文本
  * @param {number} limit 只在这个位置之前寻找集数（避免把音轨 5.1、HDR10 等误判成集数）
+ * @param {object} opts  year：用于识别 "片名 2.2001" 这类续集编号
  */
-function findEpisode(text, limit = Number.POSITIVE_INFINITY) {
+function findEpisode(text, limit = Number.POSITIVE_INFINITY, { year = null } = {}) {
   // 把 5.1 / 7.1 这类小数用等长空格遮住，保持索引不变
   const masked = text.replace(/(?<!\d)\d{1,2}\.\d{1,2}(?!\d)/g, (m) => ' '.repeat(m.length));
 
   for (const p of EPISODE_PATTERNS) {
-    const m = masked.match(p.re);
-    if (!m) continue;
-    const ep = Number(m[p.e]);
-    if (!Number.isFinite(ep) || ep > 2000) continue;
-    if (p.s === null && ep >= 1900 && ep <= 2100) continue;
-    // 宽松模式：必须出现在画质标签之前，且不能是超大数字
-    if (p.loose) {
-      if (m.index !== undefined && m.index > limit) continue;
-      if (ep > 300) continue;
+    const flags = p.re.flags.includes('g') ? p.re.flags : `${p.re.flags}g`;
+    const global = new RegExp(p.re.source, flags);
+    // 逐个候选校验：第一个命中未必是集数（可能是续集编号），要往后找
+    for (const m of masked.matchAll(global)) {
+      const ep = Number(m[p.e]);
+      if (!Number.isFinite(ep) || ep > 2000) continue;
+      if (p.s === null && ep >= 1900 && ep <= 2100) continue;
+      // 宽松模式：必须出现在画质标签之前，且不能是超大数字
+      if (p.loose) {
+        if (m.index !== undefined && m.index > limit) continue;
+        if (ep > 300) continue;
+        // 片名里的续集数字：Title.2.2001 / Title 3 (2019)
+        if (followedByYear(masked, m.index + m[0].length, year)) continue;
+      }
+      const season = p.s ? Number(m[p.s]) : 1;
+      if (p.s !== null && (!Number.isFinite(season) || season > 100)) continue;
+      return { season, episode: ep, index: m.index, length: m[0].length, raw: m[0] };
     }
-    const season = p.s ? Number(m[p.s]) : 1;
-    if (p.s !== null && (!Number.isFinite(season) || season > 100)) continue;
-    return { season, episode: ep, index: m.index, length: m[0].length, raw: m[0] };
   }
   return null;
 }
@@ -180,23 +192,27 @@ export function parseReleaseName(rawName, { hintType = 'auto' } = {}) {
 
   let work = stripBrackets(baseRaw);
 
-  // 提取年份（1900-2035），优先取片名区域的年份
+  // 提取年份（1900-2035）。片名本身可能就是一个年份（1917、2001 太空漫游），
+  // 优先取不在开头的那一个，否则 "1917.2019" 会被判成 1917 年。
   let year = null;
+  let yearIndex = -1;
   const yearMatches = [...work.matchAll(/\b(19\d{2}|20\d{2})\b/g)].filter((m) => {
     const y = Number(m[1]);
     return y >= 1900 && y <= 2035;
   });
   if (yearMatches.length) {
-    const first = yearMatches[0];
-    // 若年份出现在片名之前（极少），忽略
-    year = Number(first[1]);
+    const pick = yearMatches.find((m) => m.index > 0) || yearMatches[0];
+    year = Number(pick[1]);
+    yearIndex = pick.index;
   }
 
-  const ep = findEpisode(work, firstQualityIndex(work));
+  const ep = findEpisode(work, firstQualityIndex(work), { year });
 
-  // 片名 = 第一个边界标记之前的内容
+  // 片名 = 第一个边界标记之前的内容。
+  // 年份边界只认「合法发行年」（1900-2035），否则 Blade Runner 2049 会被切成 Blade Runner
   let boundaryIdx = work.length;
   if (ep && ep.index >= 0) boundaryIdx = Math.min(boundaryIdx, ep.index);
+  if (yearIndex >= 0) boundaryIdx = Math.min(boundaryIdx, yearIndex);
   for (const re of BOUNDARY_TOKENS) {
     const m = work.match(re);
     if (m && m.index !== undefined) boundaryIdx = Math.min(boundaryIdx, m.index);
