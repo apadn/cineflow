@@ -52,6 +52,21 @@ export function restoreSequel(aiTitle, guessTitle) {
   return /^\d{1,2}$/.test(rest) ? guessTitle : aiTitle;
 }
 
+/**
+ * 合并 AI 清洗结果与本地解析：AI 负责片名，本地解析补它常漏的东西。
+ * - 续集编号（Mist City 2）被模型删掉时补回
+ * - 模型没填 year（或填了非 4 位）时用文件名里的年份，年份缺失会让同名片匹配失控
+ */
+export function mergeAiMedia(guess, aiMedia) {
+  const year = Number(aiMedia.year) >= 1900 && Number(aiMedia.year) <= 2035 ? Number(aiMedia.year) : null;
+  return {
+    ...aiMedia,
+    specs: guess.specs,
+    title: restoreSequel(aiMedia.title, guess.title),
+    year: year || guess.year || null,
+  };
+}
+
 function pickLibrary(mediaType) {
   const libs = (settings().paths.libraries || []).filter(
     (l) => l.enabled !== false && l.mediaType === mediaType && l.path
@@ -76,7 +91,7 @@ export async function identify(fileName, { useAi = true, mediaTypeHint = 'auto' 
       const r = await preParse(fileName, guess);
       if (r?.ok) {
         aiResult = { ok: true, elapsed: r.elapsed, media: r.media };
-        media = { ...r.media, specs: guess.specs, title: restoreSequel(r.media.title, guess.title) };
+        media = mergeAiMedia(guess, r.media);
       } else if (r) {
         aiResult = { ok: false, reason: r.reason };
       }
@@ -305,7 +320,7 @@ export async function processTask(taskId, { override = null } = {}) {
         const r = await preParse(task.source_name, guess);
         if (r?.ok) {
           aiUsed = true;
-          media = { ...r.media, specs: guess.specs, title: restoreSequel(r.media.title, guess.title) };
+          media = mergeAiMedia(guess, r.media);
           step(taskId, `AI 识别为《${media.title}》${media.year ? ` (${media.year})` : ''}`, 'info');
         } else if (r) {
           step(taskId, `AI 解析不可用：${r.reason}，使用本地解析`, 'warn');

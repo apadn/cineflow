@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { restoreSequel } from '../server/src/services/scraper.js';
+import { restoreSequel, mergeAiMedia } from '../server/src/services/scraper.js';
 import { scoreCandidate, zhTitles } from '../server/src/services/tmdb.js';
 
 let pass = 0;
@@ -74,6 +74,15 @@ check(
   (s) => s >= 0.9
 );
 check('zhTitles 繁转简', () => zhTitles({ alternative_titles: { titles: [{ iso_3166_1: 'HK', iso_639_1: 'zh', title: '雾城 2' }] } }, 'movie')[0], '雾城2');
+
+console.log('— AI 与本地解析合并 —');
+const guess = { title: 'Running Out Of Time 2', year: 2001, mediaType: 'movie', specs: { resolution: '1080p' } };
+check('AI 有年份时用 AI 的', () => mergeAiMedia(guess, { title: 'Mist City 2', year: 2001 }).year, 2001);
+check('AI 漏年份时用文件名的', () => mergeAiMedia(guess, { title: 'Mist City', year: null }), (m) => m.year === 2001 && m.title === 'Running Out Of Time 2');
+check('AI 年份越界时用文件名的', () => mergeAiMedia(guess, { title: 'Mist City 2', year: 1800 }).year, 2001);
+check('都没有年份就是 null', () => mergeAiMedia({ title: 'X', year: null, specs: {} }, { title: 'X', year: null }).year, null);
+check('规格取自本地解析', () => mergeAiMedia(guess, { title: 'X', year: 2001 }).specs.resolution, '1080p');
+check('AI 年份为字符串也能用', () => mergeAiMedia(guess, { title: 'X', year: '2001' }).year, 2001);
 
 console.log(`\n结果：通过 ${pass} 项，失败 ${fail} 项`);
 process.exit(fail ? 1 : 0);
