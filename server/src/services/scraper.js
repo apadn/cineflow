@@ -10,7 +10,16 @@ import { sleep } from '../lib/util.js';
 import { broadcast } from '../lib/events.js';
 import { log } from '../lib/logger.js';
 import { aiConfigured, preParse } from './ai.js';
-import { search, pickBest, getDetails, getEpisode, chooseArtwork, saveImage, tmdbConfigured } from './tmdb.js';
+import {
+  search,
+  pickBest,
+  getDetails,
+  getEpisode,
+  chooseArtwork,
+  saveImageVerified,
+  isValidImage,
+  tmdbConfigured,
+} from './tmdb.js';
 import {
   transfer,
   findSidecars,
@@ -159,15 +168,22 @@ export async function findMatchWithRetry(media, minConfidence, opts = {}) {
   return last;
 }
 
+/**
+ * 写入图片：已有有效文件才跳过，缺图 / 半截文件 / 下载失败都会重试补下。
+ * 返回 { total, failed: [{ name, path, error }] }
+ */
 async function writeImages({ details, artwork, dir, baseName, isMovie, overwrite }) {
   const jobs = [];
   const put = (filePath, name, kind) => {
     if (!filePath) return;
     const dest = path.join(dir, name);
-    if (!overwrite && fs.existsSync(dest)) return;
+    if (!overwrite && isValidImage(dest)) return;
+    if (fs.existsSync(dest)) fs.rmSync(dest, { force: true });
     jobs.push(
-      saveImage(filePath, dest, { size: IMAGE_SIZES[kind] || 'original' }).catch((err) => {
-        log.warn(`图片写入失败 ${name}`, err.message);
+      saveImageVerified(filePath, dest, { size: IMAGE_SIZES[kind] || 'original' }).then((r) => {
+        if (r.ok) return { name, ok: true, bytes: r.bytes };
+        log.warn(`图片写入失败 ${name}`, r.error);
+        return { name, ok: false, error: r.error };
       })
     );
   };
@@ -184,7 +200,49 @@ async function writeImages({ details, artwork, dir, baseName, isMovie, overwrite
     put(artwork.logo, 'logo.png', 'logo');
     if (baseName) put(artwork.still || artwork.thumb, `${baseName}-thumb.jpg`, 'still');
   }
-  await Promise.all(jobs);
+
+  const results = await Promise.all(jobs);
+  return { total: results.length, failed: results.filter((r) => !r.ok) };
+}
+
+function fileSize(file) {
+  try {
+    return fs.statSync(file).size;
+  } catch {
+    return 0;
+  }
+}
+
+/** NFO 写入后回读校验，空文件或异常重写一次 */
+function writeNfoChecked(file, content) {
+  for (let i = 0; i < 2; i += 1) {
+    try {
+      writeNfo(file, content);
+    } catch (err) {
+      log.warn(`NFO 写入失败 ${path.basename(file)}`, err.message);
+    }
+    if (fileSize(file) > 0) return true;
+  }
+  return false;
+}
+
+/** 汇总校验结果，返回 { ok, message } */
+export function buildVerifyResult({ nfoFiles = [], imageReports = [] }) {
+  const missingNfo = nfoFiles.filter((f) => fileSize(f) <= 0).map((f) => path.basename(f));
+  const failedImages = imageReports.flatMap((r) => r.failed || []).map((f) => f.name);
+  const totalImages = imageReports.reduce((n, r) => n + (r.total || 0), 0);
+
+  if (!missingNfo.length && !failedImages.length) {
+    const parts = [];
+    if (nfoFiles.length) parts.push(`NFO ${nfoFiles.length} 个`);
+    if (totalImages) parts.push(`图片 ${totalImages} 张`);
+    return { ok: true, message: `元数据校验通过：${parts.join('、') || '无需写入'}` };
+  }
+
+  const problems = [];
+  if (failedImages.length) problems.push(`图片缺失 ${failedImages.join('、')}`);
+  if (missingNfo.length) problems.push(`NFO 缺失 ${missingNfo.join('、')}`);
+  return { ok: false, message: `元数据校验未通过：${problems.join('；')}（已自动重试，可重新刮削补齐）` };
 }
 
 export async function processTask(taskId, { override = null } = {}) {
@@ -440,12 +498,16 @@ export async function processTask(taskId, { override = null } = {}) {
     const destBase = path.basename(destPath, path.extname(destPath));
     const overwrite = s.transfer.overwriteNfo !== false;
 
+    const nfoFiles = [];
+    const imageReports = [];
+
     if (s.transfer.writeNfo !== false) {
       try {
         if (details.mediaType === 'tv') {
           const showDir = path.dirname(destDir);
           const showNfo = path.join(showDir, 'tvshow.nfo');
-          if (overwrite || !fs.existsSync(showNfo)) writeNfo(showNfo, buildTvShowNfo(details));
+          if (overwrite || !fileSize(showNfo)) writeNfoChecked(showNfo, buildTvShowNfo(details));
+          nfoFiles.push(showNfo);
           let episodeInfo = {
             season: media.season ?? 1,
             episode: media.episode ?? 1,
@@ -458,38 +520,54 @@ export async function processTask(taskId, { override = null } = {}) {
           if (episodeMeta) {
             episodeInfo = { ...episodeInfo, ...episodeMeta, title: episodeMeta.title || episodeInfo.title };
           }
-          writeNfo(path.join(destDir, `${destBase}.nfo`), buildEpisodeNfo(details, episodeInfo, media.specs));
+          const episodeNfo = path.join(destDir, `${destBase}.nfo`);
+          writeNfoChecked(episodeNfo, buildEpisodeNfo(details, episodeInfo, media.specs));
+          nfoFiles.push(episodeNfo);
           step(taskId, '已写入剧集 NFO');
           if (s.transfer.downloadImages !== false) {
             const artwork = chooseArtwork(details, s.tmdb.language);
-            await writeImages({
-              details,
-              artwork: { ...artwork, still: episodeInfo.stillPath },
-              dir: destDir,
-              baseName: destBase,
-              isMovie: false,
-              overwrite: false,
-            });
-            await writeImages({
-              details,
-              artwork,
-              dir: showDir,
-              baseName: null,
-              isMovie: false,
-              overwrite: false,
-            });
+            imageReports.push(
+              await writeImages({
+                details,
+                artwork: { ...artwork, still: episodeInfo.stillPath },
+                dir: destDir,
+                baseName: destBase,
+                isMovie: false,
+                overwrite: false,
+              })
+            );
+            imageReports.push(
+              await writeImages({
+                details,
+                artwork,
+                dir: showDir,
+                baseName: null,
+                isMovie: false,
+                overwrite: false,
+              })
+            );
           }
         } else {
-          writeNfo(path.join(destDir, `${destBase}.nfo`), buildMovieNfo(details, media.specs));
+          const movieNfo = path.join(destDir, `${destBase}.nfo`);
+          writeNfoChecked(movieNfo, buildMovieNfo(details, media.specs));
+          nfoFiles.push(movieNfo);
           step(taskId, '已写入电影 NFO');
           if (s.transfer.downloadImages !== false) {
             const artwork = chooseArtwork(details, s.tmdb.language);
-            await writeImages({ details, artwork, dir: destDir, baseName: destBase, isMovie: true, overwrite: false });
+            imageReports.push(
+              await writeImages({ details, artwork, dir: destDir, baseName: destBase, isMovie: true, overwrite: false })
+            );
           }
         }
       } catch (err) {
         step(taskId, `元数据写入部分失败：${err.message}`, 'warn');
       }
+    }
+
+    // 落盘后回读校验：NFO 是否非空、图片是否为有效图片
+    if (s.transfer.writeNfo !== false) {
+      const verify = buildVerifyResult({ nfoFiles, imageReports });
+      step(taskId, verify.message, verify.ok ? 'success' : 'warn');
     }
 
     /* ---------------- 6. 完成 ---------------- */
