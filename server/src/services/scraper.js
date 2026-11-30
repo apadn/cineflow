@@ -6,6 +6,7 @@ import { buildTarget } from '../lib/naming.js';
 import { checkFile } from '../lib/filters.js';
 import { probeResolution } from '../lib/videoInfo.js';
 import { getTask, updateTask, addStepOnly, summary } from '../lib/tasks.js';
+import { sleep } from '../lib/util.js';
 import { broadcast } from '../lib/events.js';
 import { log } from '../lib/logger.js';
 import { aiConfigured, preParse } from './ai.js';
@@ -21,6 +22,10 @@ import { buildMovieNfo, buildEpisodeNfo, buildTvShowNfo, writeNfo } from './nfo.
 import { notify, buildDoneNotify } from './notify.js';
 
 const IMAGE_SIZES = { poster: 'w780', fanart: 'w1280', thumb: 'w1280', logo: 'w500', still: 'w500' };
+
+/** TMDB 检索失败时的重试次数与间隔（网络抖动会表现为「没有找到结果」） */
+export const MATCH_RETRY = 3;
+export const MATCH_RETRY_DELAY_MS = 15000;
 
 function pickLibrary(mediaType) {
   const libs = (settings().paths.libraries || []).filter(
@@ -96,7 +101,7 @@ function buildQueries(media) {
 }
 
 /** 多策略匹配，返回 {best, tried} */
-async function findMatch(media, minConfidence) {
+async function findMatch(media, minConfidence, searchFn = search) {
   const order = [...new Set([media.mediaType, media.mediaType === 'tv' ? 'movie' : 'tv'])];
   const queries = buildQueries(media).slice(0, 4);
   const tried = [];
@@ -110,7 +115,7 @@ async function findMatch(media, minConfidence) {
       ];
       for (const att of attempts) {
         // eslint-disable-next-line no-await-in-loop
-        const list = await search(att.type, att.query, { year: att.year }).catch((err) => {
+        const list = await searchFn(att.type, att.query, { year: att.year }).catch((err) => {
           tried.push({ ...att, error: err.message, count: 0 });
           return [];
         });
@@ -126,6 +131,32 @@ async function findMatch(media, minConfidence) {
     }
   }
   return { best, tried };
+}
+
+/**
+ * 带重试的匹配：网络抖动时 TMDB 会返回空结果，重试可避免误判为「无此片」。
+ * 拿到任何候选即返回，交给上层判断置信度；连续 retries 次无结果才真正失败。
+ */
+export async function findMatchWithRetry(media, minConfidence, opts = {}) {
+  const {
+    searchFn = search,
+    retries = MATCH_RETRY,
+    delayMs = MATCH_RETRY_DELAY_MS,
+    onRetry = () => {},
+  } = opts;
+
+  let last = { best: null, tried: [] };
+  for (let i = 0; i <= retries; i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    last = await findMatch(media, minConfidence, searchFn);
+    if (last.best) return last;
+    if (i === retries) break;
+    const network = last.tried.some((t) => t.error);
+    onRetry({ attempt: i + 1, retries, delayMs, network });
+    // eslint-disable-next-line no-await-in-loop
+    await sleep(delayMs);
+  }
+  return last;
 }
 
 async function writeImages({ details, artwork, dir, baseName, isMovie, overwrite }) {
@@ -238,10 +269,27 @@ export async function processTask(taskId, { override = null } = {}) {
       };
     } else {
       updateTask(taskId, { stage: 'search', progress: 22, message: 'TMDB 检索中' });
-      const { best, tried } = await findMatch(media, s.tmdb.minConfidence);
+      const { best, tried } = await findMatchWithRetry(media, s.tmdb.minConfidence, {
+        onRetry: ({ attempt, retries, delayMs, network }) => {
+          step(
+            taskId,
+            `${network ? 'TMDB 请求异常' : 'TMDB 未检索到结果'}，${Math.round(delayMs / 1000)} 秒后重试（${attempt}/${retries}）`,
+            'warn',
+            {
+              stage: 'search',
+              progress: 22,
+              message: `TMDB 检索中（重试 ${attempt}/${retries}）`,
+            }
+          );
+        },
+      });
       if (!best) {
+        const query = `${media.title}${media.year ? ` / ${media.year}` : ''}`;
+        const network = tried.some((t) => t.error);
         throw new Error(
-          `TMDB 没有找到匹配结果（查询：${media.title}${media.year ? ` / ${media.year}` : ''}）`
+          network
+            ? `TMDB 连接失败，已重试 ${MATCH_RETRY} 次（查询：${query}）`
+            : `TMDB 没有找到匹配结果，已重试 ${MATCH_RETRY} 次（查询：${query}）`
         );
       }
       confidence = best.score;
