@@ -28,11 +28,11 @@
 
 ## 离线镜像部署（NAS 推荐）
 
-x86-64 NAS 用发布页的 `cineflow-image-1.2.5-amd64.tar`（linux/amd64）直接导入。
+x86-64 NAS 用发布页的 `cineflow-image-1.2.6-amd64.tar`（linux/amd64）直接导入。
 
 ```bash
 # 1. 下载镜像包到 NAS
-docker load -i cineflow-image-1.2.5-amd64.tar
+docker load -i cineflow-image-1.2.6-amd64.tar
 docker images | grep cineflow
 
 # 2. 写 docker-compose.yml
@@ -47,7 +47,7 @@ docker compose up -d
 ```yaml
 services:
   cineflow:
-    image: ghcr.io/apadn/cineflow:1.2.5
+    image: ghcr.io/apadn/cineflow:1.2.6
     container_name: cineflow
     restart: unless-stopped
     ports:
@@ -90,7 +90,7 @@ docker build \
   --build-arg NPM_REGISTRY=https://registry.npmmirror.com \
   --build-arg NPM_MIRROR=https://registry.npmmirror.com/-/binary \
   --build-arg APT_MIRROR=mirrors.aliyun.com \
-  -t ghcr.io/apadn/cineflow:1.2.5 .
+  -t ghcr.io/apadn/cineflow:1.2.6 .
 ```
 
 - `NODE_IMAGE` 换前缀即可（`dockerpull.org`、`hub.rat.dev` 同理）

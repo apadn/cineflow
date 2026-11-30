@@ -85,9 +85,9 @@ export async function search(mediaType, query, { year } = {}) {
 
 /** 打分并选出最佳匹配 */
 export function scoreCandidate(candidate, { title, year, originalTitle }) {
+  const names = [candidate.title, candidate.originalTitle, candidate.titleZh, ...(candidate.aliases || [])];
   const tSim = Math.max(
-    similarity(title, candidate.title),
-    similarity(title, candidate.originalTitle),
+    ...names.filter(Boolean).map((n) => similarity(title, n)),
     originalTitle ? similarity(originalTitle, candidate.title) : 0
   );
   let score = tSim * 0.72;
@@ -96,9 +96,14 @@ export function scoreCandidate(candidate, { title, year, originalTitle }) {
     if (diff === 0) score += 0.24;
     else if (diff === 1) score += 0.14;
     else if (diff === 2) score += 0.04;
-    else score -= 0.1;
+    else if (diff <= 5) score -= 0.16;
+    // 年份差得远基本是另一部片，同名片太多，必须压到阈值以下
+    else score -= 0.3;
   } else if (!year) {
     score += 0.04;
+  } else {
+    // 已知年份但候选没有上映日期，不能当成「年份对上了」给满分
+    score -= 0.06;
   }
   if (candidate.voteCount > 50) score += 0.02;
   if (candidate.popularity > 20) score += 0.01;
@@ -132,13 +137,8 @@ export function toSimplified(text) {
   return out.replace(/([\u4e00-\u9fff])\s+(\d)/g, '$1$2').replace(/\s+/g, ' ').trim();
 }
 
-/**
- * 标题本地化。TMDB 的 zh-CN 数据常常缺失：主查询返回英文 title，
- * 中文名只存在 alternative_titles 里（例如 Running Out of Time 2 → 暗战2）。
- * 优先级：主标题含中文 → 别名里的中文（CN > HK > TW）→ 主标题 → 原名。
- */
-export function pickTitle(data, mediaType, originalTitle) {
-  const primary = pick(data, ['title', 'name'], '');
+/** 收集条目所有中文名（别名 + 翻译），按 CN > HK > TW > SG 排序 */
+export function zhTitles(data, mediaType) {
   const altList =
     (mediaType === 'tv' ? data.alternative_titles?.results : data.alternative_titles?.titles) || [];
   const regionRank = (r) => (r === 'CN' ? 0 : r === 'HK' ? 1 : r === 'TW' ? 2 : r === 'SG' ? 3 : 4);
@@ -157,10 +157,46 @@ export function pickTitle(data, mediaType, originalTitle) {
     .sort((a, b) => regionRank(a.iso_3166_1) - regionRank(b.iso_3166_1))
     .map((t) => t.data.title);
 
-  for (const text of [primary, ...zhTrans, ...zhAlts]) {
-    if (text && hasCJK(text)) return toSimplified(text);
-  }
+  return [...new Set([...zhAlts, ...zhTrans].map(toSimplified).filter(hasCJK))];
+}
+
+/**
+ * 标题本地化。TMDB 的 zh-CN 数据常常缺失：主查询返回英文 title，
+ * 中文名只存在 alternative_titles 里（例如 Running Out of Time 2 → 暗战2）。
+ * 优先级：主标题含中文 → 别名里的中文（CN > HK > TW）→ 主标题 → 原名。
+ */
+export function pickTitle(data, mediaType, originalTitle) {
+  const primary = pick(data, ['title', 'name'], '');
+  if (primary && hasCJK(primary)) return toSimplified(primary);
+  const zh = zhTitles(data, mediaType);
+  if (zh.length) return zh[0];
   return primary || originalTitle || '';
+}
+
+/**
+ * 给检索结果补中文名：TMDB 的搜索接口只返回主语言标题，
+ * 港片在 zh-CN 下往往全是英文，列表里看不出哪一部是《暗战2》。
+ * 只处理前 limit 个候选，避免手动匹配时打一堆请求。
+ */
+export async function localizeCandidates(list, limit = 6) {
+  const head = list.slice(0, limit);
+  await Promise.all(
+    head.map(async (c) => {
+      try {
+        const endpoint = c.mediaType === 'tv' ? `/tv/${c.tmdbId}` : `/movie/${c.tmdbId}`;
+        const data = await api(endpoint, { append_to_response: 'alternative_titles,translations' });
+        const zh = zhTitles(data, c.mediaType);
+        if (zh.length) {
+          c.aliases = zh;
+          c.titleZh = zh[0];
+          if (!hasCJK(c.title)) c.displayTitle = zh[0];
+        }
+      } catch {
+        /* 补不到就保持原样 */
+      }
+    })
+  );
+  return list;
 }
 
 export async function getDetails(mediaType, tmdbId, { language } = {}) {

@@ -377,7 +377,8 @@ function MatchModal({ task, onClose, onDone }) {
 
   useEffect(() => {
     if (task) {
-      setQuery(task.title || task.source_name || '');
+      // 用原始文件名而不是已刮出的标题：解析器能保住续集编号（Running Out of Time 2）
+      setQuery(task.source_name || task.title || '');
       setType(task.media_type || 'movie');
       setSeason(task.season ?? '');
       setEpisode(task.episode ?? '');
@@ -493,11 +494,13 @@ function MatchModal({ task, onClose, onDone }) {
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[12.5px] font-medium">
-                        {c.title}
+                        {c.titleZh || c.displayTitle || c.title}
                         {c.year ? <span className="ml-1 text-[11px] font-normal text-ink-400">({c.year})</span> : null}
                       </div>
                       <div className="truncate text-[11px] text-ink-400">
-                        {c.originalTitle} · {c.mediaType === 'tv' ? '剧集' : '电影'} · TMDB {c.tmdbId}
+                        {c.titleZh && c.title && c.title !== c.titleZh ? `${c.title} · ` : ''}
+                        {c.originalTitle && c.originalTitle !== c.title ? `${c.originalTitle} · ` : ''}
+                        {c.mediaType === 'tv' ? '剧集' : '电影'} · TMDB {c.tmdbId}
                       </div>
                     </div>
                     <Pill color="#0a6bd6" bg="rgba(10,132,255,.1)">

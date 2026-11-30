@@ -18,6 +18,7 @@ import {
   chooseArtwork,
   saveImageVerified,
   isValidImage,
+  localizeCandidates,
   tmdbConfigured,
 } from './tmdb.js';
 import {
@@ -35,6 +36,21 @@ const IMAGE_SIZES = { poster: 'w780', fanart: 'w1280', thumb: 'w1280', logo: 'w5
 /** TMDB 检索失败时的重试次数与间隔（网络抖动会表现为「没有找到结果」） */
 export const MATCH_RETRY = 3;
 export const MATCH_RETRY_DELAY_MS = 15000;
+
+/**
+ * 小模型常把续集编号当噪声删掉（Running Out of Time 2 → Running Out of Time），
+ * 删掉后 TMDB 只能搜到一堆同名片。本地解析保留了这个数字，这里补回来。
+ */
+export function restoreSequel(aiTitle, guessTitle) {
+  const norm = (s) => String(s || '').toLowerCase().replace(/[^0-9a-z\u4e00-\u9fff]+/g, '');
+  const ai = norm(aiTitle);
+  const guess = norm(guessTitle);
+  if (!guess) return aiTitle;
+  if (!ai || ai === guess) return ai ? aiTitle : guessTitle;
+  if (!guess.startsWith(ai)) return aiTitle;
+  const rest = guess.slice(ai.length);
+  return /^\d{1,2}$/.test(rest) ? guessTitle : aiTitle;
+}
 
 function pickLibrary(mediaType) {
   const libs = (settings().paths.libraries || []).filter(
@@ -60,7 +76,7 @@ export async function identify(fileName, { useAi = true, mediaTypeHint = 'auto' 
       const r = await preParse(fileName, guess);
       if (r?.ok) {
         aiResult = { ok: true, elapsed: r.elapsed, media: r.media };
-        media = { ...r.media, specs: guess.specs };
+        media = { ...r.media, specs: guess.specs, title: restoreSequel(r.media.title, guess.title) };
       } else if (r) {
         aiResult = { ok: false, reason: r.reason };
       }
@@ -73,7 +89,8 @@ export async function identify(fileName, { useAi = true, mediaTypeHint = 'auto' 
     return { guess, media, ai: aiResult, candidates: [], best: null, error: '未配置 TMDB API Key' };
   }
 
-  const queries = buildQueries(media).slice(0, 3);
+  // AI 与本地解析的片名都试一遍，续集编号往往只在其中一个里
+  const queries = [...new Set([...buildQueries(media), ...buildQueries(guess)])].slice(0, 4);
   let candidates = [];
   for (const q of queries) {
     // eslint-disable-next-line no-await-in-loop
@@ -86,6 +103,7 @@ export async function identify(fileName, { useAi = true, mediaTypeHint = 'auto' 
   if (!candidates.length && media.mediaType === 'movie') {
     candidates = await search('tv', media.title, { year: media.year }).catch(() => []);
   }
+  await localizeCandidates(candidates);
   const { best, all } = pickBest(candidates, { title: media.title, year: media.year });
   return { guess, media, ai: aiResult, candidates: all, best };
 }
@@ -287,7 +305,7 @@ export async function processTask(taskId, { override = null } = {}) {
         const r = await preParse(task.source_name, guess);
         if (r?.ok) {
           aiUsed = true;
-          media = { ...r.media, specs: guess.specs };
+          media = { ...r.media, specs: guess.specs, title: restoreSequel(r.media.title, guess.title) };
           step(taskId, `AI 识别为《${media.title}》${media.year ? ` (${media.year})` : ''}`, 'info');
         } else if (r) {
           step(taskId, `AI 解析不可用：${r.reason}，使用本地解析`, 'warn');
@@ -301,8 +319,8 @@ export async function processTask(taskId, { override = null } = {}) {
 
     step(
       taskId,
-      `本地解析：《${media.title}》${media.year ? ` (${media.year})` : ''} · ${
-        media.mediaType === 'tv' ? `S${media.season || 1}E${media.episode ?? '?'}` : '电影'
+      `本地解析：《${guess.title}》${guess.year ? ` (${guess.year})` : ''} · ${
+        guess.mediaType === 'tv' ? `S${guess.season || 1}E${guess.episode ?? '?'}` : '电影'
       }`
     );
 

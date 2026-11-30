@@ -10,11 +10,12 @@ export const DEFAULT_PROMPT = `任务：从影视文件名中提取信息，只�
 
 规则：
 1. title 是作品名称。删掉网址、站点名、发布组、画质(1080p/2160p)、编码(x264/HEVC)、音轨(DDP5.1)、字幕和语言标记。英文单词之间用空格，不要用点号连接。
-2. 中英文名都出现时，title 填中文名，titleAlt 填英文名；只有一种语言时 titleAlt 填 null。
-3. year 是 4 位年份，没有就填 null。
-4. 出现 S01E02、第01集、EP01 这类集数标记时，mediaType 填 "tv" 并填 season、episode；否则填 "movie"，season 和 episode 填 null。
-5. 整季合集只有季数没有集数时，episode 填 null。
-6. confidence 是 0 到 1 的小数。
+2. 片名末尾的续集编号是片名的一部分，必须保留：Running Out of Time 2 不能写成 Running Out of Time，暗战 2 的 2 不能删。紧挨着数字后面的 4 位数字是年份，属于 year 而不是片名。
+3. 中英文名都出现时，title 填中文名，titleAlt 填英文名；只有一种语言时 titleAlt 填 null。
+4. year 是 4 位年份，没有就填 null。
+5. 出现 S01E02、第01集、EP01 这类集数标记时，mediaType 填 "tv" 并填 season、episode；否则填 "movie"，season 和 episode 填 null。
+6. 整季合集只有季数没有集数时，episode 填 null。
+7. confidence 是 0 到 1 的小数。
 
 输出格式（严格照抄键名）：
 {"title":"","titleAlt":null,"year":null,"mediaType":"movie","season":null,"episode":null,"confidence":0.9}
@@ -29,7 +30,11 @@ export const DEFAULT_PROMPT = `任务：从影视文件名中提取信息，只�
 
 示例3：
 文件名：The.Bear.S03E05.2160p.WEB-DL.DDP5.1.H.265-GRP.mkv
-{"title":"The Bear","titleAlt":null,"year":null,"mediaType":"tv","season":3,"episode":5,"confidence":0.97}`;
+{"title":"The Bear","titleAlt":null,"year":null,"mediaType":"tv","season":3,"episode":5,"confidence":0.97}
+
+示例4：
+文件名：Running.Out.Of.Time.2.2001.BluRay.1080p.x265-ALT.mkv
+{"title":"Running Out of Time 2","titleAlt":null,"year":2001,"mediaType":"movie","season":null,"episode":null,"confidence":0.96}`;
 
 const SYSTEM_PROMPT = '你是文件名解析器，只输出一行 JSON，不要任何解释。';
 
