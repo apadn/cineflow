@@ -336,3 +336,9 @@ Web「系统 → 运行日志」，或宿主机 `./config/logs/app.log`。
 - 默认强制登录，首次启动必须初始化账号；但**没有 HTTPS 时密码是明文传输**，暴露公网请务必挂反向代理加 TLS
 - API Key 以明文保存在 `/data/cineflow.db`，请妥善保护 `./config` 目录（含数据库与日志）
 - 管理员密码忘记时用 `RESET_AUTH=1` 重置，不要图省事把鉴权关掉
+
+---
+
+## 许可
+
+MIT，见 [LICENSE](LICENSE)。
