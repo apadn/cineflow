@@ -67,13 +67,42 @@ export function mergeAiMedia(guess, aiMedia) {
   };
 }
 
-function pickLibrary(mediaType) {
-  const libs = (settings().paths.libraries || []).filter(
-    (l) => l.enabled !== false && l.mediaType === mediaType && l.path
-  );
-  if (!libs.length) return null;
-  return libs.find((l) => l.isDefault) || libs[0];
+const ZH_LANGS = new Set(['zh', 'cn', 'yue', 'bo']);
+const ZH_COUNTRIES = new Set(['CN', 'HK', 'TW', 'SG']);
+const JPKR_LANGS = new Set(['ja', 'ko']);
+const JPKR_COUNTRIES = new Set(['JP', 'KR']);
+
+/**
+ * 影片归类：决定落到哪个媒体库。
+ * 优先级 动画 > 纪录片 > 综艺 > 华语 > 日韩 > 外语，与库里所选「归类」对应。
+ */
+export function classifyMedia(details = {}) {
+  const g = details.genreIds || [];
+  if (g.includes(16)) return 'anime';
+  if (g.includes(99)) return 'documentary';
+  if (details.mediaType === 'tv' && (g.includes(10764) || g.includes(10767))) return 'variety';
+
+  const lang = String(details.originalLanguage || '').toLowerCase();
+  const codes = details.countryCodes || [];
+  if (ZH_LANGS.has(lang) || codes.some((c) => ZH_COUNTRIES.has(c))) return 'chinese';
+  if (JPKR_LANGS.has(lang) || codes.some((c) => JPKR_COUNTRIES.has(c))) return 'jpkr';
+  return 'foreign';
 }
+
+/** 纯函数版本，便于测试 */
+export function pickLibraryFrom(libs, mediaType, details) {
+  const usable = (libs || []).filter((l) => l.enabled !== false && l.mediaType === mediaType && l.path);
+  if (!usable.length) return null;
+  const fallback = usable.find((l) => l.isDefault) || usable[0];
+  if (!details) return fallback;
+  const cat = classifyMedia(details);
+  return usable.find((l) => l.category === cat) || fallback;
+}
+
+function pickLibrary(mediaType, details) {
+  return pickLibraryFrom(settings().paths.libraries, mediaType, details);
+}
+
 
 function step(id, msg, level = 'info', extra = {}) {
   updateTask(id, extra, { msg, level });
@@ -442,7 +471,7 @@ export async function processTask(taskId, { override = null } = {}) {
       if (episodeMeta?.title && !media.episodeTitle) media.episodeTitle = episodeMeta.title;
     }
 
-    const lib = pickLibrary(details.mediaType);
+    const lib = pickLibrary(details.mediaType, details);
     if (!lib) {
       throw new Error(
         `未配置${details.mediaType === 'tv' ? '剧集' : '电影'}媒体库路径，请先在「媒体库」中添加`

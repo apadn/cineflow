@@ -238,6 +238,8 @@ export async function getDetails(mediaType, tmdbId, { language } = {}) {
     status: data.status || '',
     studios: (data.production_companies || []).map((s) => s.name).slice(0, 5),
     countries: (data.production_countries || []).map((s) => s.name),
+    countryCodes: (data.production_countries || []).map((c) => c.iso_3166_1).filter(Boolean),
+    originalLanguage: data.original_language || '',
     networks: (data.networks || []).map((s) => s.name),
     collection: data.belongs_to_collection?.name || '',
     collectionId: data.belongs_to_collection?.id || null,
