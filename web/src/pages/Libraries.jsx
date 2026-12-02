@@ -40,6 +40,16 @@ import PathPicker from '../components/PathPicker';
 import { useLive } from '../lib/store';
 import { formatBytes } from '../lib/format';
 
+const LIB_CATEGORIES = [
+  { value: '', label: '通用（不分类）' },
+  { value: 'chinese', label: '华语' },
+  { value: 'foreign', label: '外语 / 欧美' },
+  { value: 'jpkr', label: '日韩' },
+  { value: 'anime', label: '动画 / 动漫' },
+  { value: 'documentary', label: '纪录片' },
+  { value: 'variety', label: '综艺' },
+];
+
 const TRANSFER_MODES = [
   { value: 'move', label: '移动', icon: MoveRight, desc: '源文件移入媒体库，下载目录不保留' },
   { value: 'hardlink', label: '硬链接', icon: Link2, desc: '同一磁盘内零占用，可继续做种' },
@@ -240,6 +250,25 @@ export default function Libraries() {
                       ) : null}
                     </div>
                     <div className="mono truncate text-[10.5px] text-ink-400">{l.path}</div>
+                    <div className="mt-1.5 flex items-center gap-1.5">
+                      <span className="text-[10.5px] text-ink-400">归类</span>
+                      <select
+                        value={l.category || ''}
+                        onChange={(e) =>
+                          updateLibs(
+                            libs.map((x) => (x.id === l.id ? { ...x, category: e.target.value } : x)),
+                            '已更新归类'
+                          )
+                        }
+                        className="cursor-pointer rounded-[7px] bg-black/[0.05] px-1.5 py-1 text-[10.5px] text-ink-700 outline-none"
+                      >
+                        {LIB_CATEGORIES.map((c) => (
+                          <option key={c.value} value={c.value}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                     {usage?.total ? (
                       <div className="mt-1.5 flex items-center gap-2">
                         <Progress
@@ -434,12 +463,14 @@ function AddLibraryModal({ open, onClose, onAdd }) {
   const [name, setName] = useState('');
   const [path, setPath] = useState('');
   const [mediaType, setMediaType] = useState('movie');
+  const [category, setCategory] = useState('');
   const [picker, setPicker] = useState(false);
 
   useEffect(() => {
     if (open) {
       setName('');
       setPath('');
+      setCategory('');
     }
   }, [open]);
 
@@ -464,6 +495,7 @@ function AddLibraryModal({ open, onClose, onAdd }) {
                   name,
                   path: path.replace(/[\\/]+$/, ''),
                   mediaType,
+                  category,
                   enabled: true,
                 })
               }
@@ -482,6 +514,15 @@ function AddLibraryModal({ open, onClose, onAdd }) {
               <Select value={mediaType} onChange={(e) => setMediaType(e.target.value)}>
                 <option value="movie">电影</option>
                 <option value="tv">剧集</option>
+              </Select>
+            </Field>
+            <Field label="归类" hint="按影片语言/题材分流，留空则落到默认库">
+              <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+                {LIB_CATEGORIES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
               </Select>
             </Field>
           </div>

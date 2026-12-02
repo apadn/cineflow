@@ -14,7 +14,7 @@
     "dev": "concurrently -n server,web -c cyan,magenta \"node --watch server/src/index.js\" \"vite\"",
     "dev:server": "node --watch server/src/index.js",
     "dev:web": "vite",
-    "test": "node scripts/test-parse.mjs && node scripts/test-ai.mjs && node scripts/test-ai-live.mjs && node scripts/test-auth.mjs && node scripts/test-notify.mjs && node scripts/test-image.mjs && node scripts/test-video.mjs && node scripts/test-tmdb-retry.mjs && node scripts/test-title.mjs && node scripts/test-match.mjs && node scripts/test-media-verify.mjs && node scripts/test-pipeline.mjs",
+    "test": "node scripts/test-parse.mjs && node scripts/test-ai.mjs && node scripts/test-ai-live.mjs && node scripts/test-auth.mjs && node scripts/test-notify.mjs && node scripts/test-image.mjs && node scripts/test-video.mjs && node scripts/test-tmdb-retry.mjs && node scripts/test-title.mjs && node scripts/test-match.mjs && node scripts/test-media-verify.mjs && node scripts/test-library.mjs && node scripts/test-pipeline.mjs",
     "test:parse": "node scripts/test-parse.mjs",
     "test:pipeline": "node scripts/test-pipeline.mjs",
     "test:auth": "node scripts/test-auth.mjs",
@@ -26,7 +26,8 @@
     "test:media": "node scripts/test-media-verify.mjs",
     "pack:image": "sh scripts/pack-image.sh",
     "test:ai": "node scripts/test-ai.mjs && node scripts/test-ai-live.mjs",
-    "test:match": "node scripts/test-match.mjs"
+    "test:match": "node scripts/test-match.mjs",
+    "test:library": "node scripts/test-library.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",
