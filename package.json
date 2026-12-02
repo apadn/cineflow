@@ -1,6 +1,6 @@
 {
   "name": "cineflow",
-  "version": "1.2.7",
+  "version": "1.2.8",
   "private": true,
   "type": "module",
   "description": "CineFlow · 极简影视刮削器 (TMDB / AI 预清洗 / 自动转移 / 通知)",
