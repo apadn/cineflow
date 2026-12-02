@@ -19,7 +19,6 @@ import {
   Trash2,
   Wand2,
   Wifi,
-  X,
   XCircle,
   Zap,
 } from 'lucide-react';
@@ -49,7 +48,7 @@ const TABS = [
   { id: 'tmdb', label: 'TMDB', icon: Layers },
   { id: 'ai', label: 'AI 清洗', icon: Bot },
   { id: 'naming', label: '命名规则', icon: Wand2 },
-  { id: 'filters', label: '过滤规则', icon: ListFilter },
+  { id: 'filters', label: '过滤', icon: ListFilter },
   { id: 'notify', label: '通知', icon: Zap },
   { id: 'media', label: '媒体服务器', icon: Server },
   { id: 'network', label: '代理与安全', icon: ShieldCheck },
@@ -149,7 +148,7 @@ export default function Settings() {
             />
           ) : null}
           {tab === 'filters' ? (
-            <FiltersTab settings={settings} setField={setField} persist={persist} saving={saving} presets={presets} />
+            <FiltersTab settings={settings} setField={setField} persist={persist} saving={saving} />
           ) : null}
           {tab === 'notify' ? (
             <NotifyTab settings={settings} setField={setField} persist={persist} saving={saving} presets={presets} />
@@ -641,38 +640,8 @@ function PreviewRow({ label, value, muted }) {
 }
 
 /* ------------------------------ 过滤 ------------------------------ */
-function FiltersTab({ settings, setField, persist, saving, presets }) {
+function FiltersTab({ settings, setField, persist, saving }) {
   const f = settings.filters;
-  const [input, setInput] = useState('');
-  const [error, setError] = useState('');
-
-  const add = () => {
-    const v = input.trim();
-    if (!v) return;
-    try {
-      new RegExp(v, 'i');
-    } catch (err) {
-      setError('正则有语法错误：' + err.message);
-      return;
-    }
-    const next = [...(f.excludeRegex || []), v];
-    setField('filters', 'excludeRegex', next);
-    setInput('');
-    setError('');
-    setTimeout(() => persist('filters', { ...f, excludeRegex: next }), 0);
-  };
-
-  const remove = (idx) => {
-    const next = f.excludeRegex.filter((_, i) => i !== idx);
-    setField('filters', 'excludeRegex', next);
-    setTimeout(() => persist('filters', { ...f, excludeRegex: next }), 0);
-  };
-
-  const addPreset = (patterns) => {
-    const merged = [...new Set([...(f.excludeRegex || []), ...patterns])];
-    setField('filters', 'excludeRegex', merged);
-    setTimeout(() => persist('filters', { ...f, excludeRegex: merged }), 0);
-  };
 
   return (
     <>
@@ -698,15 +667,6 @@ function FiltersTab({ settings, setField, persist, saving, presets }) {
         </div>
         <div className="mt-1 divide-y divide-black/[0.05]">
           <SwitchRow
-            title="启用过滤规则"
-            desc="关闭后除了非视频文件，其他都会进队列"
-            checked={f.enabled !== false}
-            onChange={(v) => {
-              setField('filters', 'enabled', v);
-              setTimeout(() => persist('filters', { ...f, enabled: v }), 0);
-            }}
-          />
-          <SwitchRow
             title="跳过样本与预告片"
             desc="文件名包含 sample / trailer / preview 时忽略"
             checked={f.skipSamples !== false}
@@ -715,64 +675,6 @@ function FiltersTab({ settings, setField, persist, saving, presets }) {
               setTimeout(() => persist('filters', { ...f, skipSamples: v }), 0);
             }}
           />
-        </div>
-      </Card>
-
-      <Card className="p-4">
-        <SectionHeader
-          title="排除规则"
-          desc="命中任意一条正则的文件不会进入刮削（用于排除特定版本）"
-          action={
-            <span className="mono text-[10.5px] text-ink-400">{(f.excludeRegex || []).length} 条</span>
-          }
-        />
-        <div className="mb-3 space-y-1.5">
-          {(f.excludeRegex || []).map((r, i) => (
-            <div key={`${r}-${i}`} className="group flex items-center gap-2 rounded-[9px] bg-black/[0.03] px-2.5 py-1.5">
-              <span className="shrink-0 mono text-[10px] text-ink-300">{String(i + 1).padStart(2, '0')}</span>
-              <code className="min-w-0 flex-1 break-all mono text-[10.5px] text-ink-700">{r}</code>
-              <IconButton icon={X} label="删除规则" onClick={() => remove(i)} className="opacity-0 group-hover:opacity-100" />
-            </div>
-          ))}
-          {(f.excludeRegex || []).length === 0 ? (
-            <div className="rounded-[9px] bg-black/[0.03] px-3 py-3 text-center text-[11.5px] text-ink-400">
-              还没有排除规则
-            </div>
-          ) : null}
-        </div>
-        <div className="flex gap-2">
-          <Input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && add()}
-            placeholder="输入正则，例如 REMUX"
-            className="font-mono text-[11.5px]"
-          />
-          <Button variant="ghost" icon={Plus} onClick={add}>
-            添加
-          </Button>
-        </div>
-        {error ? <p className="mt-1.5 text-[11px] text-[#d70015]">{error}</p> : null}
-
-        <div className="mt-4">
-          <div className="mb-1.5 text-[11px] font-medium text-ink-400">快速添加预设</div>
-          <div className="flex flex-wrap gap-1.5">
-            {Object.entries(presets.filterPresets).map(([label, patterns]) => (
-              <button
-                key={label}
-                onClick={() => addPreset(patterns)}
-                className="rounded-[8px] bg-black/[0.05] px-2 py-1 text-[11px] text-ink-600 transition-colors hover:bg-black/[0.09]"
-              >
-                + {label}
-              </button>
-            ))}
-            <button
-              onClick={() => addPreset(presets.defaultFilters)}
-              className="rounded-[8px] bg-[#eaf3ff] px-2 py-1 text-[11px] text-[#0a6bd6] hover:bg-[#dceaff]"
-            >
-              恢复默认规则
-            </button>
-          </div>
         </div>
       </Card>
       {saving === 'filters' ? <SavedHint /> : null}

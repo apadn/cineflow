@@ -3,8 +3,9 @@
  * 运行：node scripts/test-parse.mjs
  */
 import { parseReleaseName } from '../server/src/lib/parser.js';
+import { checkFile } from '../server/src/lib/filters.js';
 import { buildTarget, renderTemplate, templatesFor } from '../server/src/lib/naming.js';
-import { NAMING_PRESETS, DEFAULT_FILTERS } from '../server/src/lib/settings.js';
+import { NAMING_PRESETS } from '../server/src/lib/settings.js';
 
 const cases = [
   'Blue.Orbit.1999.1080p.BluRay.x264-GROUP.mkv',
@@ -60,20 +61,18 @@ if (r2.includes('  ') || r2.endsWith('-')) {
   console.log('  ✗ 空 token 未正确清理');
 }
 
-/* 过滤规则语法检查 */
-let bad = 0;
-for (const p of DEFAULT_FILTERS) {
-  try {
-    new RegExp(p, 'i');
-  } catch {
-    bad++;
-    console.log(`  ✗ 默认过滤规则语法错误: ${p}`);
-  }
-}
-console.log(`\n默认过滤规则 ${DEFAULT_FILTERS.length} 条，语法错误 ${bad} 条`);
-const sample = 'Red Desert.Part.Two.2024.2160p.UHD.BluRay.HEVC-GRP.mkv';
-const hit = DEFAULT_FILTERS.find((p) => new RegExp(p, 'i').test(sample));
-console.log(`过滤测试: "${sample}" => ${hit ? `命中 ${hit}` : '未命中'}`);
+/* 基础过滤：样本 / 体积 / 忽略目录 */
+const sampleHit = checkFile('/media/movies/Some.Movie.2020.1080p.sample.mkv', 200 * 1024 * 1024);
+console.log(`样本过滤: ${sampleHit.pass ? '未命中' : sampleHit.reason}`);
+if (sampleHit.pass) { failed++; console.log('  ✗ 样本文件未被过滤'); }
+
+const tinyHit = checkFile('/media/movies/Tiny.2020.mkv', 10 * 1024 * 1024);
+console.log(`体积过滤: ${tinyHit.pass ? '未命中' : tinyHit.reason}`);
+if (tinyHit.pass) { failed++; console.log('  ✗ 小体积文件未被过滤'); }
+
+const ignoredDir = checkFile('/media/movies/@eaDir/Whatever.2020.mkv', 200 * 1024 * 1024);
+console.log(`忽略目录: ${ignoredDir.pass ? '未命中' : ignoredDir.reason}`);
+if (ignoredDir.pass) { failed++; console.log('  ✗ 忽略目录未生效'); }
 
 console.log(`\n${failed === 0 ? '✅ 全部通过' : `❌ ${failed} 项未通过`}`);
 process.exit(failed === 0 ? 0 : 1);
