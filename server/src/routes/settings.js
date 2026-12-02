@@ -6,8 +6,6 @@ import {
   saveSettings,
   deepMerge,
   NAMING_PRESETS,
-  PRESET_FILTERS,
-  DEFAULT_FILTERS,
 } from '../lib/settings.js';
 import {
   createSession,
@@ -251,8 +249,6 @@ settingsRouter.post('/nettest', async (req, res) => {
 settingsRouter.get('/presets', (req, res) => {
   res.json({
     naming: NAMING_PRESETS,
-    filterPresets: PRESET_FILTERS,
-    defaultFilters: DEFAULT_FILTERS,
     tokens: TOKEN_HELP,
     channels: CHANNEL_TYPES,
     aiPrompt: DEFAULT_AI_PROMPT,

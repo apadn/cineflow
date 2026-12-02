@@ -255,7 +255,7 @@ try {
       ],
     },
     transfer: { mode: 'move', conflict: 'rename', writeNfo: true, downloadImages: true, keepSidecarSubs: true, removeEmptyDirs: true },
-    filters: { enabled: true, minSizeMB: 0, skipSamples: true },
+    filters: { minSizeMB: 0, skipSamples: true },
   });
   if (!put.ok) throw new Error(`配置写入失败：${JSON.stringify(put.data)}`);
 
@@ -303,9 +303,9 @@ try {
   assert('tvshow.nfo 存在', fs.existsSync(path.join(showDir, 'tvshow.nfo')));
   assert('单集 NFO 存在', fs.existsSync(path.join(epDir, '熊家餐馆 - S03E05 - 明天.nfo')));
 
-  /* ---------- 用例 3：过滤规则 ---------- */
-  console.log('\n[3] 过滤：REMUX 版本应被跳过');
-  const badFile = path.join(DL, 'Some.Movie.2020.2160p.REMUX.HEVC-GRP.mkv');
+  /* ---------- 用例 3：基础过滤 ---------- */
+  console.log('\n[3] 过滤：样本文件应被跳过');
+  const badFile = path.join(DL, 'Some.Movie.2020.1080p.sample.mkv');
   fs.writeFileSync(badFile, Buffer.alloc(1024 * 1024));
   let skipped = null;
   for (let i = 0; i < 30 && !skipped; i++) {
@@ -313,7 +313,7 @@ try {
     const list = await req('GET', `/api/tasks?query=${encodeURIComponent(path.basename(badFile))}&pageSize=5`);
     skipped = (list.data?.items || []).find((x) => x.source_name === path.basename(badFile));
   }
-  assert('命中排除规则并被标记跳过', skipped?.status === 'skipped', JSON.stringify(skipped?.message || null));
+  assert('样本被标记跳过', skipped?.status === 'skipped', JSON.stringify(skipped?.message || null));
   assert('被过滤的文件仍留在原处', fs.existsSync(badFile));
 
   /* ---------- 用例 4：命名预览 API ---------- */

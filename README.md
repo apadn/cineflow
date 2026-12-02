@@ -17,7 +17,7 @@
 | TMM 命名 | tinyMediaManager 标准模板，含季目录、单集标题、可选 TMDB/TVDB ID 与规格信息，模板 token 可自定义 |
 | 转移入库 | 移动 / 硬链接 / 复制 / 软链接，跨设备自动降级，冲突自动改名，外挂字幕同步，空目录清理 |
 | 元数据 | 写入 Kodi/Emby/Jellyfin 兼容 NFO（电影 / 剧集 / tvshow），下载 poster、fanart、logo、单集剧照 |
-| 过滤规则 | 正则排除（内置你常用的 REMUX / UHD BluRay HEVC / DIY / 3D / MiniBD 等规则）、样本过滤、最小体积、忽略目录，支持一键预设 |
+| 基础过滤 | 样本/预告片跳过、最小体积、忽略目录 |
 | 通知 | Bark、Telegram、Server酱、PushPlus、Gotify、ntfy、企业微信、钉钉、自定义 Webhook，可单独测试 |
 | 媒体服务器 | Emby / Jellyfin 影片数、剧集数、在线会话、继续观看、最近入库、用户数；媒体库磁盘用量 |
 | 网络诊断 | DNS、TMDB API、图片 CDN、TMDB 官网、代理、AI 服务、媒体服务器逐项测试，显示延迟与代理命中 |
@@ -211,19 +211,11 @@ ollama serve && ollama pull qwen2.5:7b
 
 ---
 
-## 过滤规则
+## 基础过滤
 
-默认内置（对应常见「不想要高码率/特殊版本」需求）：
+进入队列前只挡三种情况：样本/预告片、小于设定体积、位于忽略目录（`@eaDir`、`#recycle` 等）。
 
-```
-Blu-?Ray.+VC-?1        Blu-?Ray.+AVC        UHD.+blu-?ray.+HEVC
-\Wsdr\W                minibd               [\W_]diy[\W_]
-[\W_]3d[\W_]           REMUX                sample/trailer/preview
-```
-
-另有预设可一键添加：枪版/偷拍、低画质、广告/推广、重复副本、预告花絮、蓝光原盘结构。
-
-命中规则的文件**不会**被移动，只在任务页留下一条「已跳过」记录（可选通知）。
+被挡下的文件不会被移动，任务页留一条「已跳过」记录。
 
 ---
 
@@ -302,7 +294,7 @@ scripts/                  # 解析单测 + 端到端流水线测试（mock TMDB�
 ### 测试
 
 ```bash
-npm run test:parse     # 文件名解析 / 命名模板 / 过滤规则语法
+npm run test:parse     # 文件名解析 / 命名模板 / 基础过滤
 npm run test:auth      # 初始化 / 登录 / 防爆破 / 改密失效 / 权限开关 / 旧配置迁移
 npm run test:pipeline  # 端到端：mock TMDB → 监控 → 转移 → NFO/图片
 ```

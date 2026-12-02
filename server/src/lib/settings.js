@@ -2,33 +2,6 @@ import crypto from 'node:crypto';
 import { db, getSettingRow, setSettingRow } from './db.js';
 
 /* ------------------------------------------------------------------ *
- *  默认过滤规则（用户可在 UI 中增删）
- * ------------------------------------------------------------------ */
-export const DEFAULT_FILTERS = [
-  // ---- 用户指定：排除高码率蓝光 / 3D / DIY / 迷你蓝光等版本 ----
-  'Blu-?Ray.+VC-?1',
-  'Blu-?Ray.+AVC',
-  'UHD.+blu-?ray.+HEVC',
-  '\\Wsdr\\W',
-  'minibd',
-  '[\\W_]diy[\\W_]',
-  '[\\W_]3d[\\W_]',
-  'REMUX',
-  // ---- 常见垃圾文件 ----
-  '(^|[\\W_])(sample|trailer|preview)([\\W_]|$)',
-  '(^|[\\W_])(rarbg|yts|yify)([\\W_]|$)',
-];
-
-export const PRESET_FILTERS = {
-  '枪版/偷拍': ['(^|[\\W_])(cam|camrip|hdcam|ts|hdts|telesync|tc|hdtc)([\\W_]|$)'],
-  '低画质': ['(^|[\\W_])(480p|360p|240p|240i)([\\W_]|$)'],
-  '广告/推广': ['(^|[\\W_])(\u5e7f\u544a|\u63a8\u5e7f|\u5fae\u4fe1|\u516c\u4f17\u53f7|\u52a0\u7fa4|www\\.[a-z0-9\\-]+\\.(com|net|cc|tv))([\\W_]|$)'],
-  '重复副本': ['- ?\u526f\u672c', '\\(1\\)$', '\\(2\\)$'],
-  '预告/花絮': ['(^|[\\W_])(featurette|behind[\\W_]the[\\W_]scenes|interview)([\\W_]|$)'],
-  '蓝光原盘结构': ['(^|[\\W_])(bdmv|certificate)([\\W_]|$)'],
-};
-
-/* ------------------------------------------------------------------ *
  *  TMM (tinyMediaManager) 标准命名模板
  * ------------------------------------------------------------------ */
 export const NAMING_PRESETS = {
@@ -117,10 +90,8 @@ export const DEFAULTS = {
     episodeFile: NAMING_PRESETS.tmm.episodeFile,
   },
   filters: {
-    enabled: true,
     minSizeMB: 80,
     videoExts: ['.mkv', '.mp4', '.ts', '.m2ts', '.avi', '.mov', '.wmv', '.flv', '.m4v', '.webm', '.rmvb', '.iso'],
-    excludeRegex: DEFAULT_FILTERS,
     ignorePaths: ['@eaDir', '#recycle', '.@__thumb', 'extras', 'featurettes'],
     skipSamples: true,
   },
