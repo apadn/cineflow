@@ -65,6 +65,11 @@ eq(
   'anime'
 );
 eq(
+  '动画剧集 → 动漫',
+  classifyMedia({ mediaType: 'tv', genreIds: [16, 10759], originalLanguage: 'ja', countryCodes: ['JP'] }),
+  'anime_tv'
+);
+eq(
   '纪录片',
   classifyMedia({ mediaType: 'tv', genreIds: [99], originalLanguage: 'en', countryCodes: ['US'] }),
   'documentary'
@@ -87,7 +92,7 @@ const libs = [
   { id: '1', name: '华语电影', path: '/media/华语电影', mediaType: 'movie', isDefault: true, category: 'chinese' },
   { id: '2', name: '外语电影', path: '/media/外语电影', mediaType: 'movie', category: 'foreign' },
   { id: '3', name: '动画电影', path: '/media/动画电影', mediaType: 'movie', category: 'anime' },
-  { id: '4', name: '动漫', path: '/media/动漫', mediaType: 'tv', isDefault: true, category: 'anime' },
+  { id: '4', name: '动漫', path: '/media/动漫', mediaType: 'tv', isDefault: true, category: 'anime_tv' },
   { id: '5', name: '国产剧', path: '/media/国产剧', mediaType: 'tv', category: 'chinese' },
   { id: '6', name: '日韩剧', path: '/media/日韩剧', mediaType: 'tv', category: 'jpkr' },
   { id: '7', name: '欧美剧', path: '/media/欧美剧', mediaType: 'tv', category: 'foreign' },
@@ -107,6 +112,28 @@ eq(
   '动画落动画电影',
   pickLibraryFrom(libs, 'movie', { mediaType: 'movie', genreIds: [16], originalLanguage: 'ja', countryCodes: ['JP'] })?.name,
   '动画电影'
+);
+eq(
+  '动画电影只进动画电影库',
+  pickLibraryFrom(libs, 'movie', { mediaType: 'movie', genreIds: [16], originalLanguage: 'en', countryCodes: ['US'] })?.name,
+  '动画电影'
+);
+eq(
+  '动画剧集进动漫库',
+  pickLibraryFrom(libs, 'tv', { mediaType: 'tv', genreIds: [16], originalLanguage: 'ja', countryCodes: ['JP'] })?.name,
+  '动漫'
+);
+eq(
+  '旧配置 anime 的剧集库仍可用',
+  pickLibraryFrom(
+    [
+      { id: 'm', name: '电影库', path: '/m', mediaType: 'movie', isDefault: true },
+      { id: 't', name: '老动漫库', path: '/t', mediaType: 'tv', isDefault: true, category: 'anime' },
+    ],
+    'tv',
+    { mediaType: 'tv', genreIds: [16], originalLanguage: 'ja' }
+  )?.name,
+  '老动漫库'
 );
 eq(
   '韩剧落日韩剧',

@@ -45,10 +45,14 @@ const LIB_CATEGORIES = [
   { value: 'chinese', label: '华语' },
   { value: 'foreign', label: '外语 / 欧美' },
   { value: 'jpkr', label: '日韩' },
-  { value: 'anime', label: '动画 / 动漫' },
+  { value: 'anime', label: '动画电影', type: 'movie' },
+  { value: 'anime_tv', label: '动漫', type: 'tv' },
   { value: 'documentary', label: '纪录片' },
-  { value: 'variety', label: '综艺' },
+  { value: 'variety', label: '综艺', type: 'tv' },
 ];
+
+/** 按库类型给出可用归类 */
+const categoriesFor = (mediaType) => LIB_CATEGORIES.filter((c) => !c.type || c.type === mediaType);
 
 const TRANSFER_MODES = [
   { value: 'move', label: '移动', icon: MoveRight, desc: '源文件移入媒体库，下载目录不保留' },
@@ -262,7 +266,7 @@ export default function Libraries() {
                         }
                         className="cursor-pointer rounded-[7px] bg-black/[0.05] px-1.5 py-1 text-[10.5px] text-ink-700 outline-none"
                       >
-                        {LIB_CATEGORIES.map((c) => (
+                        {categoriesFor(l.mediaType).map((c) => (
                           <option key={c.value} value={c.value}>
                             {c.label}
                           </option>
@@ -518,7 +522,7 @@ function AddLibraryModal({ open, onClose, onAdd }) {
             </Field>
             <Field label="归类" hint="按影片语言/题材分流，留空则落到默认库">
               <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-                {LIB_CATEGORIES.map((c) => (
+                {categoriesFor(mediaType).map((c) => (
                   <option key={c.value} value={c.value}>
                     {c.label}
                   </option>
