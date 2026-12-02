@@ -222,15 +222,8 @@ export function normalizePaths() {
   };
   ensureId(s.paths.watch);
   ensureId(s.paths.libraries);
-  // 动漫从 anime 拆出来，旧的剧集库归类跟着迁到 anime_tv
-  for (const lib of s.paths.libraries) {
-    if (lib.mediaType === 'tv' && lib.category === 'anime') {
-      lib.category = 'anime_tv';
-      changed = true;
-    }
-  }
   // 每种类型首个作为默认
-  for (const type of ['movie', 'tv']) {
+  for (const type of ['movie', 'tv', 'anime']) {
     const libs = s.paths.libraries.filter((l) => l.mediaType === type && l.enabled !== false);
     if (libs.length && !libs.some((l) => l.isDefault)) {
       libs[0].isDefault = true;
