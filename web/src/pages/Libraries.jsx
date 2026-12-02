@@ -40,19 +40,15 @@ import PathPicker from '../components/PathPicker';
 import { useLive } from '../lib/store';
 import { formatBytes } from '../lib/format';
 
-const LIB_CATEGORIES = [
-  { value: '', label: '通用（不分类）' },
-  { value: 'chinese', label: '华语' },
-  { value: 'foreign', label: '外语 / 欧美' },
-  { value: 'jpkr', label: '日韩' },
-  { value: 'anime', label: '动画电影', type: 'movie' },
-  { value: 'anime_tv', label: '动漫', type: 'tv' },
-  { value: 'documentary', label: '纪录片' },
-  { value: 'variety', label: '综艺', type: 'tv' },
+const MAJOR_TYPES = [
+  { value: 'movie', label: '电影', icon: Film, tone: 'bg-[#eaf3ff] text-[#0a84ff]' },
+  { value: 'tv', label: '剧集', icon: Tv, tone: 'bg-[#eafaf0] text-[#248a3d]' },
+  { value: 'anime', label: '动漫', icon: Tv, tone: 'bg-[#fff2e8] text-[#c2410c]' },
+  { value: 'music', label: '音乐', icon: Waves, tone: 'bg-[#f2edff] text-[#7c3aed]' },
+  { value: 'other', label: '其他', icon: HardDrive, tone: 'bg-black/[0.05] text-ink-500' },
 ];
 
-/** 按库类型给出可用归类 */
-const categoriesFor = (mediaType) => LIB_CATEGORIES.filter((c) => !c.type || c.type === mediaType);
+const majorOf = (mediaType) => MAJOR_TYPES.find((m) => m.value === mediaType) || MAJOR_TYPES[0];
 
 const TRANSFER_MODES = [
   { value: 'move', label: '移动', icon: MoveRight, desc: '源文件移入媒体库，下载目录不保留' },
@@ -218,7 +214,7 @@ export default function Libraries() {
         <div className="flex items-center justify-between px-4 pt-4">
           <SectionHeader
             title="媒体库目标"
-            desc="刮削完成后按类型转移到对应目录"
+            desc="按大类落库，库内再按分类建子目录"
             className="mb-0"
           />
           <Button variant="ghost" icon={FolderPlus} onClick={() => setLibModal(true)}>
@@ -239,10 +235,10 @@ export default function Libraries() {
                   <div
                     className={cx(
                       'flex h-9 w-9 items-center justify-center rounded-[10px]',
-                      l.mediaType === 'tv' ? 'bg-[#eafaf0] text-[#248a3d]' : 'bg-[#eaf3ff] text-[#0a84ff]'
+                      majorOf(l.mediaType).tone
                     )}
                   >
-                    {l.mediaType === 'tv' ? <Tv size={15} /> : <Film size={15} />}
+                    {React.createElement(majorOf(l.mediaType).icon, { size: 15 })}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
@@ -254,24 +250,37 @@ export default function Libraries() {
                       ) : null}
                     </div>
                     <div className="mono truncate text-[10.5px] text-ink-400">{l.path}</div>
-                    <div className="mt-1.5 flex items-center gap-1.5">
-                      <span className="text-[10.5px] text-ink-400">归类</span>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                      <span className="text-[10.5px] text-ink-400">大类</span>
                       <select
-                        value={l.category || ''}
+                        value={l.mediaType || 'movie'}
                         onChange={(e) =>
                           updateLibs(
-                            libs.map((x) => (x.id === l.id ? { ...x, category: e.target.value } : x)),
-                            '已更新归类'
+                            libs.map((x) =>
+                              x.id === l.id ? { ...x, mediaType: e.target.value } : x
+                            ),
+                            '已更新大类'
                           )
                         }
                         className="cursor-pointer rounded-[7px] bg-black/[0.05] px-1.5 py-1 text-[10.5px] text-ink-700 outline-none"
                       >
-                        {categoriesFor(l.mediaType).map((c) => (
-                          <option key={c.value} value={c.value}>
-                            {c.label}
+                        {MAJOR_TYPES.map((m) => (
+                          <option key={m.value} value={m.value}>
+                            {m.label}
                           </option>
                         ))}
                       </select>
+                      <span className="ml-1 text-[10.5px] text-ink-400">分类子目录</span>
+                      <Toggle
+                        checked={l.subfolders !== false}
+                        label="分类子目录"
+                        onChange={(v) =>
+                          updateLibs(
+                            libs.map((x) => (x.id === l.id ? { ...x, subfolders: v } : x)),
+                            v ? '已在库内按分类建子目录' : '已关闭分类子目录'
+                          )
+                        }
+                      />
                     </div>
                     {usage?.total ? (
                       <div className="mt-1.5 flex items-center gap-2">
@@ -467,14 +476,15 @@ function AddLibraryModal({ open, onClose, onAdd }) {
   const [name, setName] = useState('');
   const [path, setPath] = useState('');
   const [mediaType, setMediaType] = useState('movie');
-  const [category, setCategory] = useState('');
+  const [subfolders, setSubfolders] = useState(true);
   const [picker, setPicker] = useState(false);
 
   useEffect(() => {
     if (open) {
       setName('');
       setPath('');
-      setCategory('');
+      setMediaType('movie');
+      setSubfolders(true);
     }
   }, [open]);
 
@@ -499,7 +509,7 @@ function AddLibraryModal({ open, onClose, onAdd }) {
                   name,
                   path: path.replace(/[\\/]+$/, ''),
                   mediaType,
-                  category,
+                  subfolders,
                   enabled: true,
                 })
               }
@@ -514,22 +524,22 @@ function AddLibraryModal({ open, onClose, onAdd }) {
             <Field label="名称">
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="电影库" />
             </Field>
-            <Field label="类型">
+            <Field label="大类">
               <Select value={mediaType} onChange={(e) => setMediaType(e.target.value)}>
-                <option value="movie">电影</option>
-                <option value="tv">剧集</option>
-              </Select>
-            </Field>
-            <Field label="归类" hint="按影片语言/题材分流，留空则落到默认库">
-              <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-                {categoriesFor(mediaType).map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
+                {MAJOR_TYPES.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
                   </option>
                 ))}
               </Select>
             </Field>
           </div>
+          <SwitchRow
+            title="库内按分类建子目录"
+            desc="电影库下分 华语电影 / 外语电影 / 动画电影 / 日韩电影 / 纪录片，剧集库下分 国产剧 / 欧美剧 / 日韩剧 / 综艺"
+            checked={subfolders}
+            onChange={setSubfolders}
+          />
           <Field label="目录路径" hint="例如 /media/movies，需要已挂载到容器内">
             <div className="flex gap-2">
               <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="/media/movies" className="font-mono text-[11.5px]" />

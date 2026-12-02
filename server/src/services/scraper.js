@@ -72,44 +72,60 @@ const ZH_COUNTRIES = new Set(['CN', 'HK', 'TW', 'SG']);
 const JPKR_LANGS = new Set(['ja', 'ko']);
 const JPKR_COUNTRIES = new Set(['JP', 'KR']);
 
-/**
- * 影片归类：决定落到哪个媒体库。
- * 优先级 动画 > 纪录片 > 综艺 > 华语 > 日韩 > 外语，与库里所选「归类」对应。
- * 动画按类型拆两种：动画电影（movie）与动漫（tv）。
- */
+export const MAJOR_LABEL = {
+  movie: '电影',
+  tv: '剧集',
+  anime: '动漫',
+  music: '音乐',
+  other: '其他',
+};
+
+/** 大类：决定进哪个媒体库。动画剧集进动漫库，动画电影仍归电影库 */
 export function classifyMedia(details = {}) {
+  if (details.mediaType === 'tv') {
+    const g = details.genreIds || [];
+    return g.includes(16) ? 'anime' : 'tv';
+  }
+  return 'movie';
+}
+
+/** 库内子目录：在电影库 / 剧集库里再按分类落一层 */
+export function classifySubfolder(details = {}) {
   const g = details.genreIds || [];
-  if (g.includes(16)) return details.mediaType === 'tv' ? 'anime_tv' : 'anime';
-  if (g.includes(99)) return 'documentary';
-  if (details.mediaType === 'tv' && (g.includes(10764) || g.includes(10767))) return 'variety';
+  const isTv = details.mediaType === 'tv';
+  if (g.includes(16)) return isTv ? '' : '动画电影';
+  if (g.includes(99)) return '纪录片';
+  if (isTv && (g.includes(10764) || g.includes(10767))) return '综艺';
 
   const lang = String(details.originalLanguage || '').toLowerCase();
   const codes = details.countryCodes || [];
-  if (ZH_LANGS.has(lang) || codes.some((c) => ZH_COUNTRIES.has(c))) return 'chinese';
-  if (JPKR_LANGS.has(lang) || codes.some((c) => JPKR_COUNTRIES.has(c))) return 'jpkr';
-  return 'foreign';
+  const zh = ZH_LANGS.has(lang) || codes.some((c) => ZH_COUNTRIES.has(c));
+  const jpkr = JPKR_LANGS.has(lang) || codes.some((c) => JPKR_COUNTRIES.has(c));
+  if (isTv) return zh ? '国产剧' : jpkr ? '日韩剧' : '欧美剧';
+  return zh ? '华语电影' : jpkr ? '日韩电影' : '外语电影';
+}
+
+/** 库根目录（含分类子目录）。库关闭子目录时直接用根路径 */
+export function libraryRoot(lib, details = {}) {
+  if (!lib) return '';
+  const sub = lib.subfolders === false ? '' : classifySubfolder(details);
+  return sub ? path.join(lib.path, sub) : lib.path;
 }
 
 /** 纯函数版本，便于测试 */
-export function pickLibraryFrom(libs, mediaType, details) {
-  const usable = (libs || []).filter((l) => l.enabled !== false && l.mediaType === mediaType && l.path);
+export function pickLibraryFrom(libs, details = {}) {
+  const major = classifyMedia(details);
+  const usable = (libs || []).filter(
+    (l) => l.enabled !== false && l.path && l.mediaType === major
+  );
   if (!usable.length) return null;
-  const fallback = usable.find((l) => l.isDefault) || usable[0];
-  if (!details) return fallback;
-  const cat = classifyMedia(details);
-  const hit = usable.find((l) => l.category === cat);
-  if (hit) return hit;
-  // 兼容旧配置：动漫沿用早先的 anime 归类值
-  if (cat === 'anime_tv') {
-    const legacy = usable.find((l) => l.category === 'anime');
-    if (legacy) return legacy;
-  }
-  return fallback;
+  return usable.find((l) => l.isDefault) || usable[0];
 }
 
-function pickLibrary(mediaType, details) {
-  return pickLibraryFrom(settings().paths.libraries, mediaType, details);
+function pickLibrary(details) {
+  return pickLibraryFrom(settings().paths.libraries, details);
 }
+
 
 
 function step(id, msg, level = 'info', extra = {}) {
@@ -479,10 +495,10 @@ export async function processTask(taskId, { override = null } = {}) {
       if (episodeMeta?.title && !media.episodeTitle) media.episodeTitle = episodeMeta.title;
     }
 
-    const lib = pickLibrary(details.mediaType, details);
+    const lib = pickLibrary(details);
     if (!lib) {
       throw new Error(
-        `未配置${details.mediaType === 'tv' ? '剧集' : '电影'}媒体库路径，请先在「媒体库」中添加`
+        `未配置${MAJOR_LABEL[classifyMedia(details)]}媒体库路径，请先在「媒体库」中添加`
       );
     }
     if (!(await pathExists(lib.path))) {
@@ -492,7 +508,7 @@ export async function processTask(taskId, { override = null } = {}) {
     const ext = path.extname(task.source_name) || '.mkv';
     const target = buildTarget({
       media,
-      libraryPath: lib.path,
+      libraryPath: libraryRoot(lib, details),
       namingConfig: s.naming,
       ext,
     });

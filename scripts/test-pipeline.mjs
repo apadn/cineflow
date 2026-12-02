@@ -250,8 +250,8 @@ try {
     paths: {
       watch: [{ id: 'w1', path: DL, mediaType: 'auto', recursive: true, enabled: true }],
       libraries: [
-        { id: 'l1', name: '电影库', mediaType: 'movie', path: MOVIES, enabled: true, isDefault: true },
-        { id: 'l2', name: '剧集库', mediaType: 'tv', path: TV, enabled: true, isDefault: true },
+        { id: 'l1', name: '电影库', mediaType: 'movie', path: MOVIES, enabled: true, isDefault: true, subfolders: false },
+        { id: 'l2', name: '剧集库', mediaType: 'tv', path: TV, enabled: true, isDefault: true, subfolders: false },
       ],
     },
     transfer: { mode: 'move', conflict: 'rename', writeNfo: true, downloadImages: true, keepSidecarSubs: true, removeEmptyDirs: true },
