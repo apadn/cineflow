@@ -75,10 +75,11 @@ const JPKR_COUNTRIES = new Set(['JP', 'KR']);
 /**
  * 影片归类：决定落到哪个媒体库。
  * 优先级 动画 > 纪录片 > 综艺 > 华语 > 日韩 > 外语，与库里所选「归类」对应。
+ * 动画按类型拆两种：动画电影（movie）与动漫（tv）。
  */
 export function classifyMedia(details = {}) {
   const g = details.genreIds || [];
-  if (g.includes(16)) return 'anime';
+  if (g.includes(16)) return details.mediaType === 'tv' ? 'anime_tv' : 'anime';
   if (g.includes(99)) return 'documentary';
   if (details.mediaType === 'tv' && (g.includes(10764) || g.includes(10767))) return 'variety';
 
@@ -96,7 +97,14 @@ export function pickLibraryFrom(libs, mediaType, details) {
   const fallback = usable.find((l) => l.isDefault) || usable[0];
   if (!details) return fallback;
   const cat = classifyMedia(details);
-  return usable.find((l) => l.category === cat) || fallback;
+  const hit = usable.find((l) => l.category === cat);
+  if (hit) return hit;
+  // 兼容旧配置：动漫沿用早先的 anime 归类值
+  if (cat === 'anime_tv') {
+    const legacy = usable.find((l) => l.category === 'anime');
+    if (legacy) return legacy;
+  }
+  return fallback;
 }
 
 function pickLibrary(mediaType, details) {
