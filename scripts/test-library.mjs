@@ -98,6 +98,47 @@ eq(
   '默认'
 );
 
+/* 按分类单独建库：目录名与分类同名时直接命中，不能落到默认库里再套一层 */
+const splitLibs = [
+  { id: 'm1', name: '华语电影', path: '/media/华语电影', mediaType: 'movie', isDefault: true },
+  { id: 'm2', name: '外语电影', path: '/media/外语电影', mediaType: 'movie' },
+  { id: 'm3', name: '动画电影', path: '/media/动画电影', mediaType: 'movie' },
+  { id: 't1', name: '动漫', path: '/media/动漫', mediaType: 'tv', isDefault: true },
+  { id: 't2', name: '国产剧', path: '/media/国产剧', mediaType: 'tv' },
+  { id: 't3', name: '日韩剧', path: '/media/日韩剧', mediaType: 'tv' },
+];
+
+eq(
+  '外语片选中外语电影库',
+  pickLibraryFrom(splitLibs, movie([18], 'en', ['US']))?.name,
+  '外语电影'
+);
+eq(
+  '华语片选中华语电影库',
+  pickLibraryFrom(splitLibs, movie([18], 'zh', ['CN']))?.name,
+  '华语电影'
+);
+eq(
+  '动画片选中动画电影库',
+  pickLibraryFrom(splitLibs, movie([16], 'ja', ['JP']))?.name,
+  '动画电影'
+);
+eq(
+  '国产剧选中国产剧库',
+  pickLibraryFrom(splitLibs, tv([18], 'zh', ['CN']))?.name,
+  '国产剧'
+);
+eq(
+  '韩剧选中日韩剧库',
+  pickLibraryFrom(splitLibs, tv([18], 'ko', ['KR']))?.name,
+  '日韩剧'
+);
+eq(
+  '没有同名库回退默认库',
+  pickLibraryFrom(splitLibs, movie([99], 'en', ['US']))?.name,
+  '华语电影'
+);
+
 /* ---------------- 落盘根目录 ---------------- */
 console.log('\n[4] 落盘根目录');
 const [movieLib, tvLib, animeLib] = libs;
@@ -122,6 +163,21 @@ eq(
   '关闭子目录时直接用库根',
   libraryRoot({ ...movieLib, subfolders: false }, movie([18], 'en', ['US'])),
   '/media/电影'
+);
+eq(
+  '库路径已是分类目录时不再叠加',
+  libraryRoot(splitLibs[1], movie([18], 'en', ['US'])),
+  '/media/外语电影'
+);
+eq(
+  '路径末尾带斜杠也能识别',
+  libraryRoot({ ...splitLibs[1], path: '/media/外语电影/' }, movie([18], 'en', ['US'])),
+  '/media/外语电影'
+);
+eq(
+  '普通库路径照常叠子目录',
+  libraryRoot({ ...movieLib, path: '/media/movies' }, movie([18], 'en', ['US'])),
+  path.join('/media/movies', '外语电影')
 );
 
 console.log(`\n结果：通过 ${pass} 项，失败 ${fail} 项`);
