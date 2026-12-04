@@ -50,7 +50,8 @@ eq('法语片 → 外语电影', classifySubfolder(movie([18], 'fr', ['FR'])), '
 eq('普通话片 → 华语电影', classifySubfolder(movie([18], 'zh', ['CN'])), '华语电影');
 eq('粤语港片 → 华语电影', classifySubfolder(movie([18], 'cn', ['HK'])), '华语电影');
 eq('语言缺失但地区 TW → 华语电影', classifySubfolder(movie([18], '', ['TW'])), '华语电影');
-eq('日语片 → 日韩电影', classifySubfolder(movie([18], 'ja', ['JP'])), '日韩电影');
+eq('日语片 → 外语电影', classifySubfolder(movie([18], 'ja', ['JP'])), '外语电影');
+eq('韩语片 → 外语电影', classifySubfolder(movie([18], 'ko', ['KR'])), '外语电影');
 eq('动画电影 → 动画电影', classifySubfolder(movie([16], 'en', ['US'])), '动画电影');
 eq('国产动画电影 → 动画电影', classifySubfolder(movie([16], 'zh', ['CN'])), '动画电影');
 eq('动画剧集不分子目录', classifySubfolder(tv([16], 'ja', ['JP'])), '');
@@ -122,6 +123,11 @@ eq(
   '动画片选中动画电影库',
   pickLibraryFrom(splitLibs, movie([16], 'ja', ['JP']))?.name,
   '动画电影'
+);
+eq(
+  '日韩片选中外语电影库',
+  pickLibraryFrom(splitLibs, movie([18], 'ko', ['KR']))?.name,
+  '外语电影'
 );
 eq(
   '国产剧选中国产剧库',
