@@ -28,11 +28,11 @@
 
 ## 离线镜像部署（NAS 推荐）
 
-x86-64 NAS 用发布页的 `cineflow-image-1.3.0-amd64.tar`（linux/amd64）直接导入。
+x86-64 NAS 用发布页的 `cineflow-image-1.3.1-amd64.tar`（linux/amd64）直接导入。
 
 ```bash
 # 1. 下载镜像包到 NAS
-docker load -i cineflow-image-1.3.0-amd64.tar
+docker load -i cineflow-image-1.3.1-amd64.tar
 docker images | grep cineflow
 
 # 2. 写 docker-compose.yml
@@ -47,7 +47,7 @@ docker compose up -d
 ```yaml
 services:
   cineflow:
-    image: ghcr.io/apadn/cineflow:1.3.0
+    image: ghcr.io/apadn/cineflow:1.3.1
     container_name: cineflow
     restart: unless-stopped
     ports:
@@ -90,7 +90,7 @@ docker build \
   --build-arg NPM_REGISTRY=https://registry.npmmirror.com \
   --build-arg NPM_MIRROR=https://registry.npmmirror.com/-/binary \
   --build-arg APT_MIRROR=mirrors.aliyun.com \
-  -t ghcr.io/apadn/cineflow:1.3.0 .
+  -t ghcr.io/apadn/cineflow:1.3.1 .
 ```
 
 - `NODE_IMAGE` 换前缀即可（`dockerpull.org`、`hub.rat.dev` 同理）
@@ -101,7 +101,11 @@ docker build \
 
 1. **初始化管理员账号**：首次打开网页会自动进入设置页，填用户名和密码（至少 8 位）。**在此之前所有接口都不可用**
 2. **设置 → TMDB**：填入 API Key，点「测试连接」
-3. **媒体库**：添加「监控目录」（如 `/downloads`）和「媒体库目标」——电影、剧集、动漫各一个库。库内默认按分类建子目录：电影库下是 `华语电影`、`外语电影`、`日韩电影`、`动画电影`、`纪录片`，剧集库下是 `国产剧`、`欧美剧`、`日韩剧`、`综艺`；不想要子目录就把库上的「分类子目录」关掉
+3. **媒体库**：添加「监控目录」（如 `/downloads`）和「媒体库目标」。两种建法都支持：
+   - 每个大类一个库（如 `/media/movies`），库内按分类建子目录：电影库下是 `华语电影`、`外语电影`、`动画电影`、`纪录片`，剧集库下是 `国产剧`、`欧美剧`、`日韩剧`、`综艺`
+   - 每个分类一个库（如 `/media/外语电影` 与 `/media/华语电影` 并列），程序按目录名直接命中，不再叠一层
+
+   不想要子目录就把库上的「分类子目录」关掉
 4. 丢一个视频文件到监控目录，任务页即可看到全流程
 
 > TMDB Key 申请：<https://www.themoviedb.org/settings/api>（免费）。国内网络需要代理时到 **设置 → 代理与安全** 配置。
