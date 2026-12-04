@@ -102,7 +102,7 @@ export function classifySubfolder(details = {}) {
   const zh = ZH_LANGS.has(lang) || codes.some((c) => ZH_COUNTRIES.has(c));
   const jpkr = JPKR_LANGS.has(lang) || codes.some((c) => JPKR_COUNTRIES.has(c));
   if (isTv) return zh ? '国产剧' : jpkr ? '日韩剧' : '欧美剧';
-  return zh ? '华语电影' : jpkr ? '日韩电影' : '外语电影';
+  return zh ? '华语电影' : '外语电影';
 }
 
 /** 路径最后一段（忽略末尾分隔符），用于判断库路径是否本身就是分类目录 */
