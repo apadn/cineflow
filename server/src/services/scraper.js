@@ -105,11 +105,20 @@ export function classifySubfolder(details = {}) {
   return zh ? '华语电影' : jpkr ? '日韩电影' : '外语电影';
 }
 
-/** 库根目录（含分类子目录）。库关闭子目录时直接用根路径 */
+/** 路径最后一段（忽略末尾分隔符），用于判断库路径是否本身就是分类目录 */
+const trimSep = (p) => {
+  const s = String(p || '');
+  return s.replace(/[\\/]+$/, '') || s;
+};
+const tailName = (p) => path.basename(trimSep(p));
+
+/** 库根目录（含分类子目录）。库关闭子目录、或库路径本身就是该分类目录时直接用根路径 */
 export function libraryRoot(lib, details = {}) {
   if (!lib) return '';
   const sub = lib.subfolders === false ? '' : classifySubfolder(details);
-  return sub ? path.join(lib.path, sub) : lib.path;
+  if (!sub) return trimSep(lib.path);
+  if (tailName(lib.path) === sub) return trimSep(lib.path);
+  return path.join(trimSep(lib.path), sub);
 }
 
 /** 纯函数版本，便于测试 */
@@ -119,6 +128,13 @@ export function pickLibraryFrom(libs, details = {}) {
     (l) => l.enabled !== false && l.path && l.mediaType === major
   );
   if (!usable.length) return null;
+  // 按分类单独建库时（如 /media/外语电影 与 /media/华语电影 并列），按目录名直接命中，
+  // 否则会选中默认库再套一层子目录，落成 /media/华语电影/外语电影
+  const sub = classifySubfolder(details);
+  if (sub) {
+    const hit = usable.find((l) => tailName(l.path) === sub);
+    if (hit) return hit;
+  }
   return usable.find((l) => l.isDefault) || usable[0];
 }
 
