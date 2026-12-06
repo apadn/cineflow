@@ -15,7 +15,7 @@ const cases = [
   'Sample Film (2023) [2160p] [HDR] [BluRay] [x265] [10bit] [5.1].mkv',
   'Show Name - 1x02 - The Title.mkv',
   '旧巷.第01集.1080p.mkv',
-  'Star Drift.2014.REMUX.2160p.mkv',
+  'Star.Drift.2014.REMUX.2160p.mkv',
   'Red Desert.Part.Two.2024.2160p.UHD.BluRay.HEVC.TrueHD.7.1.Atmos-GRP.mkv',
   '北岸.North.Shore.S04E01.Chapter.One.1080p.NF.WEB-DL.mkv',
 ];
