@@ -213,7 +213,7 @@ export async function identify(fileName, { useAi = true, mediaTypeHint = 'auto' 
   return { guess, media, ai: aiResult, candidates: all, best };
 }
 
-/** 片名可能中英混排（"北岸 Stranger Things"），拆成多个查询变体提高命中率 */
+/** 片名可能中英混排（"北岸 North Shore"），拆成多个查询变体提高命中率 */
 function buildQueries(media) {
   const raw = [media.title, media.originalTitle].filter(Boolean);
   const out = new Set();

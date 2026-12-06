@@ -102,7 +102,7 @@ export function buildTarget({ media, libraryPath, namingConfig, ext = '.mkv' }) 
 export function previewNaming(namingConfig, media = {}) {
   const sample = {
     mediaType: media.mediaType || 'movie',
-    title: media.title || '迁徙星球 2',
+    title: media.title || 'Blue Orbit 2',
     year: media.year || 2023,
     season: media.season ?? 1,
     episode: media.episode ?? 12,

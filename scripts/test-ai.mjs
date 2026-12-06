@@ -82,7 +82,7 @@ eq(
 );
 eq('裸域名水印', normalizeTitle('example.com 雾城'), '雾城');
 eq('书名号', normalizeTitle('《雾城》'), '雾城');
-eq('下划线分隔', normalizeTitle('The_Bear_S03E05'), 'North Harbor S03E05');
+eq('下划线分隔', normalizeTitle('North_Harbor_S03E05'), 'North Harbor S03E05');
 eq('保留词内连字符', normalizeTitle('Spider-Man'), 'Spider-Man');
 eq('不误伤小数', normalizeTitle('Blade Runner 2049 3.5'), 'Blade Runner 2049 3.5');
 
@@ -176,12 +176,12 @@ eq('标题为空返回 null', normalizeAiResult({ title: '' }), null);
 eq('只有符号返回 null', normalizeAiResult({ title: '---' }), null);
 
 console.log('\n[4] 提示词组装');
-const built = buildMessages('Blue.Orbit.1999.1080p.BluRay.x264-GRP.mkv', { title: 'Matrix', year: 1999 }, '');
+const built = buildMessages('Blue.Orbit.1999.1080p.BluRay.x264-GRP.mkv', { title: 'Blue Orbit', year: 1999 }, '');
 check('包含内置规则', built.user.includes('只输出一行 JSON'));
 check('提示词要求拆出季集', built.user.includes('season 写第几季') && built.user.includes('没写第几季的剧集就是第一季'));
 check('包含多个示例', (built.user.match(/^文件名：/gm) || []).length >= 5);
-check('文件名去掉扩展名', /文件名：The\.Matrix\.1999\.1080p\.BluRay\.x264-GRP$/m.test(built.user));
-check('附带本地解析参考', built.user.includes('Matrix'));
+check('文件名去掉扩展名', /文件名：Blue\.Orbit\.1999\.1080p\.BluRay\.x264-GRP$/m.test(built.user));
+check('附带本地解析参考', built.user.includes('Blue Orbit'));
 check('system 强约束', built.system.includes('只输出一行 JSON'));
 
 const withCustom = buildMessages('a.mkv', null, '日文标题转罗马字');

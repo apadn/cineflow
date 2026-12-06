@@ -32,8 +32,8 @@ const MOVIE = {
   title: '蓝轨',
   original_title: 'Blue Orbit',
   release_date: '1999-03-30',
-  overview: '一个程序员发现自己所处的世界是虚拟的。',
-  tagline: 'Free your mind',
+  overview: '一段被系统掩盖的往事。',
+  tagline: 'Follow the signal',
   runtime: 136,
   vote_average: 8.2,
   vote_count: 24000,
@@ -62,7 +62,7 @@ const SHOW = {
   name: '北港',
   original_name: 'North Harbor',
   first_air_date: '2022-06-23',
-  overview: '一家三明治店的厨房故事。',
+  overview: '一家餐馆的日常。',
   vote_average: 8.4,
   vote_count: 800,
   genres: [{ id: 18, name: '剧情' }],
@@ -85,7 +85,7 @@ const SHOW = {
 
 const EPISODE = {
   name: '启程',
-  overview: '厨房迎来忙碌的一天。',
+  overview: '忙碌的一天。',
   air_date: '2024-06-27',
   still_path: '/still.jpg',
   runtime: 30,
@@ -109,14 +109,14 @@ const mockServer = http.createServer((req, res) => {
 
   if (p === '/3/search/movie') {
     const q = (url.searchParams.get('query') || '').toLowerCase();
-    if (q.includes('matrix') || q.includes('黑客')) {
+    if (q.includes('blue') || q.includes('蓝')) {
       return json(res, { results: [{ ...MOVIE, popularity: 50 }] });
     }
     return json(res, { results: [] });
   }
   if (p === '/3/search/tv') {
     const q = (url.searchParams.get('query') || '').toLowerCase();
-    if (q.includes('bear') || q.includes('熊')) {
+    if (q.includes('harbor') || q.includes('北港')) {
       return json(res, { results: [{ ...SHOW, popularity: 40 }] });
     }
     return json(res, { results: [] });

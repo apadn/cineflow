@@ -16,7 +16,7 @@ function check(label, actual, expected) {
 console.log('— 中文判定 —');
 check('中文', hasCJK('雾城2'), true);
 check('英文', hasCJK('Mist City 2'), false);
-check('中英混排', hasCJK('Running 雾城'), true);
+check('中英混排', hasCJK('Mist 雾城'), true);
 check('空值', hasCJK(''), false);
 
 console.log('— 电影：主标题英文，别名有中文 —');
@@ -27,7 +27,7 @@ console.log('— 电影：主标题英文，别名有中文 —');
     alternative_titles: {
       titles: [
         { iso_3166_1: 'US', iso_639_1: 'en', title: 'Mist City 2' },
-        { iso_3166_1: 'HK', iso_639_1: 'zh', title: '雾城2' },
+        { iso_3166_1: 'HK', iso_639_1: 'zh', title: '霧城2' },
         { iso_3166_1: 'CN', iso_639_1: 'zh', title: '雾城2' },
       ],
     },
@@ -40,7 +40,7 @@ console.log('— 主标题已是中文 —');
   const data = {
     title: '雾城2',
     original_title: 'Mist City 2',
-    alternative_titles: { titles: [{ iso_3166_1: 'HK', title: '雾城2' }] },
+    alternative_titles: { titles: [{ iso_3166_1: 'HK', title: '霧城2' }] },
   };
   check('保留主标题', pickTitle(data, 'movie', 'Mist City 2'), '雾城2');
 }
@@ -49,7 +49,7 @@ console.log('— 只有 HK 繁体 —');
 {
   const data = {
     title: 'Mist City 2',
-    alternative_titles: { titles: [{ iso_3166_1: 'HK', iso_639_1: 'zh', title: '雾城2' }] },
+    alternative_titles: { titles: [{ iso_3166_1: 'HK', iso_639_1: 'zh', title: '霧城2' }] },
   };
   check('繁体转简体', pickTitle(data, 'movie', 'Mist City 2'), '雾城2');
 }
@@ -58,7 +58,7 @@ console.log('— 别名语言码写成 cn —');
 {
   const data = {
     title: 'Mist City 2',
-    alternative_titles: { titles: [{ iso_3166_1: 'HK', iso_639_1: 'cn', title: '雾城2' }] },
+    alternative_titles: { titles: [{ iso_3166_1: 'HK', iso_639_1: 'cn', title: '霧城2' }] },
   };
   check('认 cn 语言码', pickTitle(data, 'movie', 'Mist City 2'), '雾城2');
 }
@@ -100,7 +100,7 @@ console.log('— 中文只存在 translations 里 —');
     translations: {
       translations: [
         { iso_3166_1: 'US', iso_639_1: 'en', data: { title: 'Mist City 2' } },
-        { iso_3166_1: 'TW', iso_639_1: 'zh', data: { title: '雾城2' } },
+        { iso_3166_1: 'TW', iso_639_1: 'zh', data: { title: '霧城2' } },
         { iso_3166_1: 'CN', iso_639_1: 'zh', data: { title: '雾城2' } },
       ],
     },
@@ -109,7 +109,7 @@ console.log('— 中文只存在 translations 里 —');
 }
 
 console.log('— 繁简转换 —');
-check('繁体转简体', toSimplified('雾城 2'), '雾城2');
+check('繁体转简体', toSimplified('霧城 2'), '雾城2');
 check('中文与数字间空格', toSimplified('雾城 2'), '雾城2');
 check('已是简体不变', toSimplified('雾城2'), '雾城2');
 check('英文原样', toSimplified('Mist City 2'), 'Mist City 2');
@@ -121,9 +121,9 @@ console.log('— TMDB 真实数据形状（只有繁体） —');
     title: 'Mist City 2',
     original_title: 'Mist City 2',
     translations: {
-      translations: [{ iso_3166_1: 'HK', iso_639_1: 'zh', data: { title: '雾城 2' } }],
+      translations: [{ iso_3166_1: 'HK', iso_639_1: 'zh', data: { title: '霧城 2' } }],
     },
-    alternative_titles: { titles: [{ iso_3166_1: 'HK', iso_639_1: 'cn', title: '雾城 2' }] },
+    alternative_titles: { titles: [{ iso_3166_1: 'HK', iso_639_1: 'cn', title: '霧城 2' }] },
   };
   check('最终结果为简体无空格', pickTitle(data, 'movie', 'Mist City 2'), '雾城2');
 }

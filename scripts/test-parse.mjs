@@ -11,13 +11,13 @@ const cases = [
   'Blue.Orbit.1999.1080p.BluRay.x264-GROUP.mkv',
   'North.Harbor.S03E05.2160p.WEB-DL.DDP5.1.H.265-GRP.mkv',
   '[Sample-Raws] 归途的星使 - 01 [SampleSub][WEB-DL][1080p][AVC AAC][CHT][MP4].mp4',
-  '迁徙星球2.2023.2160p.WEB-DL.H265.mkv',
+  'Blue Orbit 2.2023.2160p.WEB-DL.H265.mkv',
   'Sample Film (2023) [2160p] [HDR] [BluRay] [x265] [10bit] [5.1].mkv',
   'Show Name - 1x02 - The Title.mkv',
   '旧巷.第01集.1080p.mkv',
   'Star Drift.2014.REMUX.2160p.mkv',
   'Red Desert.Part.Two.2024.2160p.UHD.BluRay.HEVC.TrueHD.7.1.Atmos-GRP.mkv',
-  '北岸.Stranger.Things.S04E01.Chapter.One.1080p.NF.WEB-DL.mkv',
+  '北岸.North.Shore.S04E01.Chapter.One.1080p.NF.WEB-DL.mkv',
 ];
 
 const naming = { ...NAMING_PRESETS.tmm, preset: 'tmm' };
@@ -50,7 +50,7 @@ for (const name of cases) {
 const seCases = [
   ['长风录.第二季.第05集.2160p.WEB-DL.mkv', '长风录', 2, 5],
   ['旧巷.第一季.第01集.1080p.mkv', '旧巷', 1, 1],
-  ['北岸.Stranger.Things.S04.1080p.mkv', '北岸 Stranger Things', 4, null],
+  ['北岸.North.Shore.S04.1080p.mkv', '北岸 North Shore', 4, null],
   ['静海.EP03.1080p.WEB-DL.mkv', '静海', 1, 3],
   ['North.Harbor.S03E05.2160p.WEB-DL.mkv', 'North Harbor', 3, 5],
 ];

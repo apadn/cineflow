@@ -21,7 +21,7 @@ function check(label, fn, expected) {
 }
 
 console.log('— AI 丢掉的续集编号要补回来 —');
-check('英文续集', () => restoreSequel('Mist City', 'Running Out Of Time 2'), 'Running Out Of Time 2');
+check('英文续集', () => restoreSequel('Mist City', 'Mist City 2'), 'Mist City 2');
 check('中文续集', () => restoreSequel('雾城', '雾城2'), '雾城2');
 check('中文续集带空格', () => restoreSequel('雾城', '雾城 2'), '雾城 2');
 check('本来就一致', () => restoreSequel('Blue Orbit', 'Blue Orbit'), 'Blue Orbit');
@@ -73,12 +73,12 @@ check(
     }),
   (s) => s >= 0.9
 );
-check('zhTitles 繁转简', () => zhTitles({ alternative_titles: { titles: [{ iso_3166_1: 'HK', iso_639_1: 'zh', title: '雾城 2' }] } }, 'movie')[0], '雾城2');
+check('zhTitles 繁转简', () => zhTitles({ alternative_titles: { titles: [{ iso_3166_1: 'HK', iso_639_1: 'zh', title: '霧城 2' }] } }, 'movie')[0], '雾城2');
 
 console.log('— AI 与本地解析合并 —');
-const guess = { title: 'Running Out Of Time 2', year: 2001, mediaType: 'movie', specs: { resolution: '1080p' } };
+const guess = { title: 'Mist City 2', year: 2001, mediaType: 'movie', specs: { resolution: '1080p' } };
 check('AI 有年份时用 AI 的', () => mergeAiMedia(guess, { title: 'Mist City 2', year: 2001 }).year, 2001);
-check('AI 漏年份时用文件名的', () => mergeAiMedia(guess, { title: 'Mist City', year: null }), (m) => m.year === 2001 && m.title === 'Running Out Of Time 2');
+check('AI 漏年份时用文件名的', () => mergeAiMedia(guess, { title: 'Mist City', year: null }), (m) => m.year === 2001 && m.title === 'Mist City 2');
 check('AI 年份越界时用文件名的', () => mergeAiMedia(guess, { title: 'Mist City 2', year: 1800 }).year, 2001);
 check('都没有年份就是 null', () => mergeAiMedia({ title: 'X', year: null, specs: {} }, { title: 'X', year: null }).year, null);
 check('规格取自本地解析', () => mergeAiMedia(guess, { title: 'X', year: 2001 }).specs.resolution, '1080p');
@@ -98,8 +98,8 @@ const tvLock = await (async () => {
         {
           tmdbId: 1001,
           mediaType: 'movie',
-          title: '雾港：雾港疑云',
-          originalTitle: 'The Fogport Case',
+          title: '雾港疑云',
+          originalTitle: 'Harbor Mystery',
           year: 2014,
           voteCount: 900,
           popularity: 5,
@@ -111,7 +111,7 @@ const tvLock = await (async () => {
         tmdbId: 1002,
         mediaType: 'tv',
         title: '雾港',
-        originalTitle: 'Fogport',
+        originalTitle: 'Fog Harbor',
         year: 2010,
         voteCount: 9000,
         popularity: 30,

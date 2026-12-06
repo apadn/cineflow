@@ -123,7 +123,7 @@ const CJK = /[\u3400-\u9fff\uf900-\ufaff]/;
 export const hasCJK = (text) => CJK.test(String(text || ''));
 
 let t2sConverter = null;
-/** 繁体转简体；TMDB 的港台片中文名多为繁体（雾城 2），入库统一成简体 */
+/** 繁体转简体；TMDB 的港台片中文名多为繁体（霧城 2），入库统一成简体 */
 export function toSimplified(text) {
   if (!text || !hasCJK(text)) return text;
   let out = text;

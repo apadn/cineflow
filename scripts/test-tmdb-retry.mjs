@@ -18,12 +18,12 @@ function check(name, actual, expected) {
   }
 }
 
-const MEDIA = { mediaType: 'movie', title: 'A计划续集', year: 1987 };
+const MEDIA = { mediaType: 'movie', title: '夜航续集', year: 1987 };
 const CAND = {
   tmdbId: 1003,
   mediaType: 'movie',
-  title: 'A计划续集',
-  originalTitle: 'Project A Part II',
+  title: '夜航续集',
+  originalTitle: 'Night Flight Part II',
   year: 1987,
   voteCount: 320,
   popularity: 25,
@@ -45,7 +45,7 @@ console.log('— 首次即命中 —');
     delayMs: 1,
     onRetry: (x) => retries.push(x.attempt),
   });
-  check('命中片名', r.best?.title, 'A计划续集');
+  check('命中片名', r.best?.title, '夜航续集');
   check('未触发重试', retries, []);
   check('只发一次请求', calls, 1);
 }
