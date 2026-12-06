@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { restoreSequel, mergeAiMedia } from '../server/src/services/scraper.js';
+import { restoreSequel, mergeAiMedia, findMatchWithRetry } from '../server/src/services/scraper.js';
 import { scoreCandidate, zhTitles } from '../server/src/services/tmdb.js';
 
 let pass = 0;
@@ -87,6 +87,46 @@ check('剧集没写季数按第一季', () => mergeAiMedia({ ...guess, mediaType
 check('AI 漏集数时用文件名的', () => mergeAiMedia({ ...guess, mediaType: 'tv', season: 3, episode: 8 }, { title: 'X', mediaType: 'tv' }), (m) => m.season === 3 && m.episode === 8);
 check('AI 漏判电影时纠正为剧集', () => mergeAiMedia({ ...guess, mediaType: 'tv', season: 2, episode: 7 }, { title: 'X', mediaType: 'movie' }), (m) => m.mediaType === 'tv' && m.season === 2 && m.episode === 7);
 check('电影不带季集', () => mergeAiMedia(guess, { title: 'X', mediaType: 'movie' }), (m) => m.season === null && m.episode === null);
+
+console.log('— 剧集不被同名电影顶掉 —');
+const tvLock = await (async () => {
+  const types = [];
+  const fakeSearch = async (type) => {
+    types.push(type);
+    if (type === 'movie') {
+      return [
+        {
+          tmdbId: 1001,
+          mediaType: 'movie',
+          title: '雾港：雾港疑云',
+          originalTitle: 'The Fogport Case',
+          year: 2014,
+          voteCount: 900,
+          popularity: 5,
+        },
+      ];
+    }
+    return [
+      {
+        tmdbId: 1002,
+        mediaType: 'tv',
+        title: '雾港',
+        originalTitle: 'Fogport',
+        year: 2010,
+        voteCount: 9000,
+        popularity: 30,
+      },
+    ];
+  };
+  const r = await findMatchWithRetry(
+    { mediaType: 'tv', title: '雾港', year: null, season: 1, episode: 1 },
+    0.62,
+    { searchFn: fakeSearch, retries: 0 }
+  );
+  return { types, best: r.best };
+})();
+check('带集数时只按剧集搜', () => tvLock.types.every((t) => t === 'tv'), true);
+check('匹配结果是剧集', () => tvLock.best?.mediaType, 'tv');
 
 console.log(`\n结果：通过 ${pass} 项，失败 ${fail} 项`);
 process.exit(fail ? 1 : 0);

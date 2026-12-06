@@ -79,6 +79,20 @@ const ZH_COUNTRIES = new Set(['CN', 'HK', 'TW', 'SG']);
 const JPKR_LANGS = new Set(['ja', 'ko']);
 const JPKR_COUNTRIES = new Set(['JP', 'KR']);
 
+/** 叙事类类型：TMDB 常把 99(Documentary) 混标在剧情、电视电影旁边，不能见 99 就归纪录片 */
+const NARRATIVE_GENRES = new Set([
+  28, 12, 16, 35, 80, 18, 10751, 14, 36, 27, 9648, 10749, 878, 53, 10752, 37,
+  10759, 10762, 10763, 10765, 10766, 10768,
+]);
+
+/** 纪录片判据：99 是主类型，或类型里除 99 之外没有任何叙事类型 */
+export function isDocumentary(genreIds = []) {
+  const g = genreIds || [];
+  if (!g.includes(99)) return false;
+  if (g[0] === 99) return true;
+  return !g.some((id) => NARRATIVE_GENRES.has(id));
+}
+
 export const MAJOR_LABEL = {
   movie: '电影',
   tv: '剧集',
@@ -101,7 +115,7 @@ export function classifySubfolder(details = {}) {
   const g = details.genreIds || [];
   const isTv = details.mediaType === 'tv';
   if (g.includes(16)) return isTv ? '' : '动画电影';
-  if (g.includes(99)) return '纪录片';
+  if (isDocumentary(g)) return '纪录片';
   if (isTv && (g.includes(10764) || g.includes(10767))) return '综艺';
 
   const lang = String(details.originalLanguage || '').toLowerCase();
@@ -220,7 +234,11 @@ function buildQueries(media) {
 
 /** 多策略匹配，返回 {best, tried} */
 async function findMatch(media, minConfidence, searchFn = search) {
-  const order = [...new Set([media.mediaType, media.mediaType === 'tv' ? 'movie' : 'tv'])];
+  // 文件名带明确集数时只按剧集搜，避免被同名的电影 / 剧场版条目顶掉
+  const lockedTv = media.mediaType === 'tv' && media.episode != null;
+  const order = lockedTv
+    ? ['tv']
+    : [...new Set([media.mediaType, media.mediaType === 'tv' ? 'movie' : 'tv'])];
   const queries = buildQueries(media).slice(0, 4);
   const tried = [];
   let best = null;
@@ -487,9 +505,10 @@ export async function processTask(taskId, { override = null } = {}) {
         'info',
         { stage: 'search', progress: 30 }
       );
+      const lockedTv = media.mediaType === 'tv' && media.episode != null;
       media = {
         ...media,
-        mediaType: best.mediaType,
+        mediaType: lockedTv ? 'tv' : best.mediaType,
         title: best.title,
         originalTitle: best.originalTitle,
         year: best.year || media.year,

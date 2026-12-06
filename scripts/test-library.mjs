@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   classifyMedia,
   classifySubfolder,
+  isDocumentary,
   libraryRoot,
   pickLibraryFrom,
 } from '../server/src/services/scraper.js';
@@ -61,6 +62,24 @@ eq('韩剧 → 日韩剧', classifySubfolder(tv([18], 'ko', ['KR'])), '日韩剧
 eq('综艺 → 综艺', classifySubfolder(tv([10764], 'zh', ['CN'])), '综艺');
 eq('电影纪录片 → 纪录片', classifySubfolder(movie([99], 'en', ['US'])), '纪录片');
 eq('剧集纪录片 → 纪录片', classifySubfolder(tv([99], 'en', ['US'])), '纪录片');
+eq(
+  '混标 99 的剧情片不归纪录片',
+  classifySubfolder(movie([18, 9648, 99], 'en', ['US'])),
+  '外语电影'
+);
+eq(
+  '混标 99 的华语片不归纪录片',
+  classifySubfolder(movie([18, 99], 'zh', ['CN'])),
+  '华语电影'
+);
+eq(
+  '主类型纪录片的混合类型仍归纪录片',
+  classifySubfolder(movie([99, 10770], 'en', ['US'])),
+  '纪录片'
+);
+eq('只有 99 与电视电影也算纪录片', isDocumentary([99, 10770]), true);
+eq('99 排在后面且有剧情类型', isDocumentary([18, 99]), false);
+eq('没有 99 就不是纪录片', isDocumentary([18, 9648]), false);
 
 /* ---------------- 选库 ---------------- */
 console.log('\n[3] 选库');
