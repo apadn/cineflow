@@ -46,6 +46,23 @@ for (const name of cases) {
   else check('剧集路径含 Season', /Season \d{2}/.test(target.relative), target.relative);
 }
 
+/* 季集拆分：剧名 / 第几季 / 第几集 */
+const seCases = [
+  ['长风录.第二季.第05集.2160p.WEB-DL.mkv', '长风录', 2, 5],
+  ['旧巷.第一季.第01集.1080p.mkv', '旧巷', 1, 1],
+  ['北岸.Stranger.Things.S04.1080p.mkv', '北岸 Stranger Things', 4, null],
+  ['静海.EP03.1080p.WEB-DL.mkv', '静海', 1, 3],
+  ['North.Harbor.S03E05.2160p.WEB-DL.mkv', 'North Harbor', 3, 5],
+];
+for (const [name, title, season, episode] of seCases) {
+  const g = parseReleaseName(name);
+  console.log(`季集拆分: ${name}\n  → title="${g.title}" S${g.season ?? '-'}E${g.episode ?? '-'} type=${g.mediaType}`);
+  if (g.title !== title || g.season !== season || g.episode !== episode || g.mediaType !== 'tv') {
+    failed++;
+    console.log(`  ✗ 期望 "${title}" S${season ?? '-'}E${episode ?? '-'}`);
+  }
+}
+
 /* 模板变量渲染 */
 const ctx = { title: 'Test', year: 2024, season: 2, episode: 7, episodeTitle: 'The End', resolution: '2160p' };
 const r1 = renderTemplate('${title} - S${season:02}E${episode:02} - ${episodeTitle}', ctx);

@@ -56,14 +56,21 @@ export function restoreSequel(aiTitle, guessTitle) {
  * 合并 AI 清洗结果与本地解析：AI 负责片名，本地解析补它常漏的东西。
  * - 续集编号（Mist City 2）被模型删掉时补回
  * - 模型没填 year（或填了非 4 位）时用文件名里的年份，年份缺失会让同名片匹配失控
+ * - 模型漏判剧集、漏填季集时用文件名里的 SxxExx 补，没写第几季按第一季
  */
 export function mergeAiMedia(guess, aiMedia) {
   const year = Number(aiMedia.year) >= 1900 && Number(aiMedia.year) <= 2035 ? Number(aiMedia.year) : null;
+  const guessIsTv = guess.mediaType === 'tv' && (guess.episode != null || guess.season != null);
+  const mediaType = aiMedia.mediaType === 'movie' && guessIsTv ? 'tv' : aiMedia.mediaType;
+  const isTv = mediaType === 'tv';
   return {
     ...aiMedia,
+    mediaType,
     specs: guess.specs,
     title: restoreSequel(aiMedia.title, guess.title),
     year: year || guess.year || null,
+    season: isTv ? Number(aiMedia.season) || Number(guess.season) || 1 : null,
+    episode: isTv ? Number(aiMedia.episode) || Number(guess.episode) || null : null,
   };
 }
 

@@ -83,6 +83,10 @@ check('AI 年份越界时用文件名的', () => mergeAiMedia(guess, { title: 'M
 check('都没有年份就是 null', () => mergeAiMedia({ title: 'X', year: null, specs: {} }, { title: 'X', year: null }).year, null);
 check('规格取自本地解析', () => mergeAiMedia(guess, { title: 'X', year: 2001 }).specs.resolution, '1080p');
 check('AI 年份为字符串也能用', () => mergeAiMedia(guess, { title: 'X', year: '2001' }).year, 2001);
+check('剧集没写季数按第一季', () => mergeAiMedia({ ...guess, mediaType: 'tv', season: 1, episode: 5 }, { title: 'X', mediaType: 'tv', episode: 5 }).season, 1);
+check('AI 漏集数时用文件名的', () => mergeAiMedia({ ...guess, mediaType: 'tv', season: 3, episode: 8 }, { title: 'X', mediaType: 'tv' }), (m) => m.season === 3 && m.episode === 8);
+check('AI 漏判电影时纠正为剧集', () => mergeAiMedia({ ...guess, mediaType: 'tv', season: 2, episode: 7 }, { title: 'X', mediaType: 'movie' }), (m) => m.mediaType === 'tv' && m.season === 2 && m.episode === 7);
+check('电影不带季集', () => mergeAiMedia(guess, { title: 'X', mediaType: 'movie' }), (m) => m.season === null && m.episode === null);
 
 console.log(`\n结果：通过 ${pass} 项，失败 ${fail} 项`);
 process.exit(fail ? 1 : 0);

@@ -2,9 +2,11 @@
  * AI 文件名清洗：提示词与输出解析
  *
  * 设计取向是「小模型优先」：本地跑的 3B~8B 模型对长规则和格式约束的遵循度差，
- * 所以提示词只留 6 条核心规则 + 3 个短示例，并把格式要求写死在示例里；
+ * 所以提示词只留 8 条核心规则 + 6 个短示例，并把格式要求写死在示例里；
  * 解析侧不依赖模型守规矩，JSON / 残缺 JSON / key: value / 纯文本四层兜底。
  */
+
+import { toCount, CJK_NUM } from './cnNumber.js';
 
 export const DEFAULT_PROMPT = `任务：从影视文件名中提取信息，只输出一行 JSON。
 
@@ -13,9 +15,11 @@ export const DEFAULT_PROMPT = `任务：从影视文件名中提取信息，只�
 2. 片名末尾的续集编号是片名的一部分，必须保留：Mist City 2 不能写成 Mist City，雾城 2 的 2 不能删。紧挨着数字后面的 4 位数字是年份，属于 year 而不是片名。
 3. 中英文名都出现时，title 填中文名，titleAlt 填英文名；只有一种语言时 titleAlt 填 null。
 4. year 是 4 位年份，没有就填 null。
-5. 出现 S01E02、第01集、EP01 这类集数标记时，mediaType 填 "tv" 并填 season、episode；否则填 "movie"，season 和 episode 填 null。
-6. 整季合集只有季数没有集数时，episode 填 null。
-7. confidence 是 0 到 1 的小数。
+5. 剧集拆成三段：title 只写剧名，season 写第几季，episode 写第几集，季号和集号都不能留在 title 里。
+   季集标记的形式：S01E02、S03、Season 2、第2季、EP05、E05、第05集、剧名 - 05。
+6. 没写第几季的剧集就是第一季，season 填 1。整季合集只有季数没有集数时，episode 填 null。
+7. 剧集 mediaType 填 "tv"；电影填 "movie"，season 和 episode 都填 null。
+8. confidence 是 0 到 1 的小数。
 
 输出格式（严格照抄键名）：
 {"title":"","titleAlt":null,"year":null,"mediaType":"movie","season":null,"episode":null,"confidence":0.9}
@@ -33,6 +37,14 @@ export const DEFAULT_PROMPT = `任务：从影视文件名中提取信息，只�
 {"title":"North Harbor","titleAlt":null,"year":null,"mediaType":"tv","season":3,"episode":5,"confidence":0.97}
 
 示例4：
+文件名：长风录.第二季.第05集.2160p.WEB-DL.mkv
+{"title":"长风录","titleAlt":null,"year":null,"mediaType":"tv","season":2,"episode":5,"confidence":0.95}
+
+示例5：
+文件名：静海.EP03.1080p.WEB-DL.mkv
+{"title":"静海","titleAlt":null,"year":null,"mediaType":"tv","season":1,"episode":3,"confidence":0.94}
+
+示例6：
 文件名：Mist.City.2.2001.BluRay.1080p.x265-ALT.mkv
 {"title":"Mist City 2","titleAlt":null,"year":2001,"mediaType":"movie","season":null,"episode":null,"confidence":0.96}`;
 
@@ -179,6 +191,50 @@ function firstString(raw, keys) {
   return null;
 }
 
+/** 「第2季」「Season 2」「S03」 */const SEASON_TAIL = new RegExp(
+  `^(.*?)[\\s.·_-]*(?:第\\s*(${CJK_NUM})\\s*季|season\\s*(\\d{1,2})|[Ss](\\d{1,2}))$`,
+  'i'
+);
+/** 「第5集」「EP05」「E05」「Episode 5」 */
+const EPISODE_TAIL = new RegExp(
+  `^(.*?)[\\s.·_-]*(?:第\\s*(${CJK_NUM})\\s*[集话話]|episode\\s*(\\d{1,4})|ep\\.?\\s*(\\d{1,4})|[Ee](\\d{1,4}))$`,
+  'i'
+);
+/** 季+集连写 */
+const SEASON_EPISODE_TAILS = [
+  new RegExp(`^(.*?)[\\s.·_-]*[Ss](\\d{1,2})[\\s.·_-]*[Ee](\\d{1,4})$`),
+  new RegExp(
+    `^(.*?)[\\s.·_-]*第\\s*(${CJK_NUM})\\s*季[\\s.·_-]*第\\s*(${CJK_NUM})\\s*[集话話]$`
+  ),
+  /^(.*?)[\s.·_-]*season\s*(\d{1,2})[\s.·_-]*(?:episode|ep)\s*(\d{1,4})$/i,
+];
+
+/**
+ * 模型常把季集标记留在标题里，这里按「季+集 → 只有季 → 只有集」的顺序剥离。
+ * 剥不出可用的标题时返回 null，避免把整段片名吃掉。
+ */
+function splitEpisodeTag(input) {
+  const t = String(input || '').trim();
+  for (const re of SEASON_EPISODE_TAILS) {
+    const m = t.match(re);
+    if (!m || !m[1].trim()) continue;
+    const season = toCount(m[2]);
+    const episode = toCount(m[3]);
+    if (season && episode) return { title: m[1], season, episode };
+  }
+  const s = t.match(SEASON_TAIL);
+  if (s && s[1].trim()) {
+    const season = toCount(s[2] ?? s[3] ?? s[4]);
+    if (season) return { title: s[1], season, episode: null };
+  }
+  const e = t.match(EPISODE_TAIL);
+  if (e && e[1].trim()) {
+    const episode = toCount(e[2] ?? e[3] ?? e[4] ?? e[5]);
+    if (episode) return { title: e[1], season: null, episode };
+  }
+  return null;
+}
+
 /**
  * 把模型输出归一成内部结构；明显不可用时返回 null，由调用方回退本地解析。
  */
@@ -197,23 +253,30 @@ export function normalizeAiResult(raw, guess = {}) {
     year = Number(tail[2]);
   }
 
-  // 模型常把 S01E02 留在标题里
-  const epInTitle = title.match(/^(.*?)[\s.·]*[Ss](\d{1,2})[\s.·]*[Ee](\d{1,3})$/);
-  let season;
-  let episode;
-  if (epInTitle && epInTitle[1].trim()) {
-    title = normalizeTitle(epInTitle[1]);
-    season = Number(epInTitle[2]);
-    episode = Number(epInTitle[3]);
+  // 模型常把季集标记留在标题里：North Harbor S03E05 / 长风录 第二季 第05集
+  const tagged = splitEpisodeTag(title);
+  let taggedSeason = null;
+  let taggedEpisode = null;
+  if (tagged) {
+    title = normalizeTitle(tagged.title);
+    taggedSeason = tagged.season;
+    taggedEpisode = tagged.episode;
   }
-  season = season ?? toPositiveInt(firstString(raw, ['season', 'season_number', '季']));
-  episode = episode ?? toPositiveInt(firstString(raw, ['episode', 'episode_number', 'ep', '集']));
+  const season =
+    taggedSeason ?? toCount(firstString(raw, ['season', 'season_number', '季'])) ??
+    toPositiveInt(firstString(raw, ['season', 'season_number', '季']));
+  const episode =
+    taggedEpisode ?? toCount(firstString(raw, ['episode', 'episode_number', 'ep', '集'])) ??
+    toPositiveInt(firstString(raw, ['episode', 'episode_number', 'ep', '集']));
 
   const typeRaw = String(firstString(raw, ['mediaType', 'media_type', 'type', '类型']) || '').toLowerCase();
   let mediaType;
   if (/tv|剧|show|series|动画|番/.test(typeRaw)) mediaType = 'tv';
   else if (/movie|电影|film|映画/.test(typeRaw)) mediaType = 'movie';
+  else if (tagged || episode != null) mediaType = 'tv';
   else mediaType = guess.mediaType || 'movie';
+  // 标题里明确带了季集标记时按剧集处理，模型判成电影属于漏判
+  if (tagged) mediaType = 'tv';
 
   const confRaw = Number(firstString(raw, ['confidence', 'score', '置信度']));
   const confidence = Number.isFinite(confRaw) ? Math.min(1, Math.max(0, confRaw)) : 0.8;

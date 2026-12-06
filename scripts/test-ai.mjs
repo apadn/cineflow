@@ -117,6 +117,46 @@ eq(
   ['North Harbor', 3, 5]
 );
 eq(
+  '中文「第X季第X集」留在标题里',
+  (() => {
+    const r = normalizeAiResult({ title: '长风录 第二季 第05集', mediaType: 'movie' });
+    return [r.title, r.mediaType, r.season, r.episode];
+  })(),
+  ['长风录', 'tv', 2, 5]
+);
+eq(
+  '只有集数时默认第一季',
+  (() => {
+    const r = normalizeAiResult({ title: '静海 EP03', mediaType: 'tv' });
+    return [r.title, r.season, r.episode];
+  })(),
+  ['静海', 1, 3]
+);
+eq(
+  '只有季数时集为空',
+  (() => {
+    const r = normalizeAiResult({ title: '北岸 第2季', mediaType: 'tv' });
+    return [r.title, r.season, r.episode];
+  })(),
+  ['北岸', 2, null]
+);
+eq(
+  '英文 Season X Episode Y',
+  (() => {
+    const r = normalizeAiResult({ title: 'North Harbor Season 2 Episode 8', mediaType: 'tv' });
+    return [r.title, r.season, r.episode];
+  })(),
+  ['North Harbor', 2, 8]
+);
+eq(
+  '模型漏填 season 时按第一季',
+  (() => {
+    const r = normalizeAiResult({ title: '静海', mediaType: 'tv', episode: 7 });
+    return [r.season, r.episode];
+  })(),
+  [1, 7]
+);
+eq(
   '中文媒体类型',
   (() => {
     const r = normalizeAiResult({ title: '静海', 类型: '电视剧' });
@@ -138,7 +178,8 @@ eq('只有符号返回 null', normalizeAiResult({ title: '---' }), null);
 console.log('\n[4] 提示词组装');
 const built = buildMessages('Blue.Orbit.1999.1080p.BluRay.x264-GRP.mkv', { title: 'Matrix', year: 1999 }, '');
 check('包含内置规则', built.user.includes('只输出一行 JSON'));
-check('包含三个示例', (built.user.match(/^文件名：/gm) || []).length >= 3);
+check('提示词要求拆出季集', built.user.includes('season 写第几季') && built.user.includes('没写第几季的剧集就是第一季'));
+check('包含多个示例', (built.user.match(/^文件名：/gm) || []).length >= 5);
 check('文件名去掉扩展名', /文件名：The\.Matrix\.1999\.1080p\.BluRay\.x264-GRP$/m.test(built.user));
 check('附带本地解析参考', built.user.includes('Matrix'));
 check('system 强约束', built.system.includes('只输出一行 JSON'));

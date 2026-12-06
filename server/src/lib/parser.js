@@ -3,6 +3,8 @@
  * 解析成 { title, year, season, episode, ... } 便于后续 TMDB 检索。
  */
 
+import { toCount, CJK_NUM } from './cnNumber.js';
+
 export const VIDEO_EXT_RE =
   /\.(mkv|mp4|ts|m2ts|avi|mov|wmv|flv|m4v|webm|rmvb|mpg|mpeg|iso|vob|divx|asf|3gp|ogm)$/i;
 
@@ -137,6 +139,26 @@ function followedByYear(text, pos, year) {
   return new RegExp(`^[\\s._\\-\\[\\](){}·]*${year}(?!\\d)`).test(rest);
 }
 
+/** 独立的季标记：「第二季」「Season 2」「S03」（S03E05 由集数规则解析） */
+const SEASON_PATTERNS = [
+  { re: new RegExp(`第\\s*(${CJK_NUM})\\s*季`), idx: 1 },
+  { re: /\bSeason[ ._-]?(\d{1,2})\b/i, idx: 1 },
+  { re: /\bS(\d{1,2})\b(?![\s._-]?[Ee]\d{1,3})/i, idx: 1 },
+];
+
+/** 找季标记，限定在画质标记之前，避免把音轨 / 编码里的数字当成季 */
+function findSeason(text, limit = Number.POSITIVE_INFINITY) {
+  for (const p of SEASON_PATTERNS) {
+    const flags = p.re.flags.includes('g') ? p.re.flags : `${p.re.flags}g`;
+    for (const m of text.matchAll(new RegExp(p.re.source, flags))) {
+      if (m.index !== undefined && m.index > limit) continue;
+      const season = toCount(m[p.idx]);
+      if (season && season <= 100) return { season, index: m.index, length: m[0].length };
+    }
+  }
+  return null;
+}
+
 /**
  * @param {string} text  已去掉括号标签的文本
  * @param {number} limit 只在这个位置之前寻找集数（避免把音轨 5.1、HDR10 等误判成集数）
@@ -207,11 +229,15 @@ export function parseReleaseName(rawName, { hintType = 'auto' } = {}) {
   }
 
   const ep = findEpisode(work, firstQualityIndex(work), { year });
+  // 只有季、没有集时也要能拆出季数（「剧名.第二季」「剧名.S02」）；
+  // 有集数时季标记仍优先，避免「第二季.第05集」被集数的默认第 1 季盖掉
+  const seasonMark = findSeason(work, firstQualityIndex(work));
 
   // 片名 = 第一个边界标记之前的内容。
   // 年份边界只认「合法发行年」（1900-2035），否则 Blade Runner 2049 会被切成 Blade Runner
   let boundaryIdx = work.length;
   if (ep && ep.index >= 0) boundaryIdx = Math.min(boundaryIdx, ep.index);
+  if (seasonMark && seasonMark.index >= 0) boundaryIdx = Math.min(boundaryIdx, seasonMark.index);
   if (yearIndex >= 0) boundaryIdx = Math.min(boundaryIdx, yearIndex);
   for (const re of BOUNDARY_TOKENS) {
     const m = work.match(re);
@@ -230,7 +256,7 @@ export function parseReleaseName(rawName, { hintType = 'auto' } = {}) {
   // 判断剧集类型
   let mediaType = 'movie';
   if (hintType === 'movie' || hintType === 'tv') mediaType = hintType;
-  else if (ep) mediaType = 'tv';
+  else if (ep || seasonMark) mediaType = 'tv';
   else if (yearMatches.length === 0 && /\b(season|第.{1,3}季)\b/i.test(baseRaw)) mediaType = 'tv';
 
   // 集标题：S01E02 之后到下一个规格标记之间的内容
@@ -245,13 +271,13 @@ export function parseReleaseName(rawName, { hintType = 'auto' } = {}) {
   }
 
   const confidence =
-    (title ? 0.5 : 0) + (year ? 0.2 : 0) + (ep ? 0.2 : 0) + (title.length > 2 ? 0.1 : 0);
+    (title ? 0.5 : 0) + (year ? 0.2 : 0) + (ep || seasonMark ? 0.2 : 0) + (title.length > 2 ? 0.1 : 0);
 
   return {
     title,
     year: year || null,
     mediaType,
-    season: ep ? ep.season : null,
+    season: seasonMark?.season ?? (ep ? ep.season : null),
     episode: ep ? ep.episode : null,
     episodeTitle,
     confidence: Math.min(1, confidence),
