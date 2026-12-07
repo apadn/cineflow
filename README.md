@@ -12,7 +12,7 @@
 | --- | --- |
 | 目录监控 | chokidar 实时监听（含写入稳定性检测），定时补扫兜底，支持多目录 / 递归 / 类型提示 |
 | 文件名解析 | 内置启发式解析器，支持 scene 命名、字幕组命名、`第01集`、`1x02`、`S01E02` 等风格 |
-| AI 预清洗（可选） | 对接任意 OpenAI 兼容接口（llama.cpp / Ollama / LM Studio / OpenAI），先规范化片名再检索；未启用则完全跳过 |
+| AI 预清洗（可选） | 对接任意 OpenAI 兼容接口（llama.cpp / Ollama / LM Studio / OpenAI），本地解析置信度不足时规范化片名再检索；未启用则完全跳过 |
 | TMDB 刮削 | 支持 v3 API Key 与 v4 Read Token，多语言回退、中英混排拆分检索、置信度打分，低分转「待确认」可人工指定 |
 | TMM 命名 | tinyMediaManager 标准模板，含季目录、单集标题、可选 TMDB/TVDB ID 与规格信息，模板 token 可自定义 |
 | 转移入库 | 移动 / 硬链接 / 复制 / 软链接，跨设备自动降级，冲突自动改名，外挂字幕同步，空目录清理 |
@@ -28,11 +28,11 @@
 
 ## 离线镜像部署（NAS 推荐）
 
-x86-64 NAS 用发布页的 `cineflow-image-1.3.3-amd64.tar`（linux/amd64）直接导入。
+x86-64 NAS 用发布页的 `cineflow-image-1.3.4-amd64.tar`（linux/amd64）直接导入。
 
 ```bash
 # 1. 下载镜像包到 NAS
-docker load -i cineflow-image-1.3.3-amd64.tar
+docker load -i cineflow-image-1.3.4-amd64.tar
 docker images | grep cineflow
 
 # 2. 写 docker-compose.yml
@@ -47,7 +47,7 @@ docker compose up -d
 ```yaml
 services:
   cineflow:
-    image: ghcr.io/apadn/cineflow:1.3.3
+    image: ghcr.io/apadn/cineflow:1.3.4
     container_name: cineflow
     restart: unless-stopped
     ports:
@@ -90,7 +90,7 @@ docker build \
   --build-arg NPM_REGISTRY=https://registry.npmmirror.com \
   --build-arg NPM_MIRROR=https://registry.npmmirror.com/-/binary \
   --build-arg APT_MIRROR=mirrors.aliyun.com \
-  -t ghcr.io/apadn/cineflow:1.3.3 .
+  -t ghcr.io/apadn/cineflow:1.3.4 .
 ```
 
 - `NODE_IMAGE` 换前缀即可（`dockerpull.org`、`hub.rat.dev` 同理）
@@ -167,6 +167,8 @@ ${hdr} ${group} ${tmdbId} ${tvdbId} ${imdbId} ${collection}
 ## AI 预清洗
 
 支持任何 OpenAI 兼容的 `/v1/chat/completions` 接口。
+
+默认先跑本地解析，只有解析失败或置信度低于设置里的触发阈值（默认 `0.7`）时才调用模型。
 
 **llama.cpp**
 

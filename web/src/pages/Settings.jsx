@@ -228,7 +228,7 @@ function GeneralTab({ settings, setField, persist, saving }) {
         <div className="space-y-2.5">
           {[
             ['监控目录', 'chokidar 监听新文件，等待写入完成'],
-            ['AI 初级清洗', '可选，把乱名整理成规范片名'],
+            ['AI 初级清洗', '可选，本地解析置信度不足时才清洗'],
             ['TMDB 匹配', '检索 + 置信度打分，低分转人工确认'],
             ['TMM 命名', '按模板生成目录与文件名'],
             ['转移 + 元数据', '移动/硬链接/复制，并写入 NFO 与图片'],
@@ -419,7 +419,7 @@ function AiTab({ settings, setField, persist, saving, presets }) {
           }
         />
         <div className="rounded-[11px] bg-[#f7fbff] px-3 py-2.5 text-[11.5px] leading-relaxed text-ink-500">
-          未启用时完全跳过这一步，直接使用内置的本地文件名解析器。
+          先跑本地解析，解析失败或置信度低于阈值时才调用模型；未启用则始终只用本地解析器。
           <span className="ml-1 text-ink-400">
             示例：<span className="mono">[Group] North.Harbor.S03E05.2160p.WEB-DL.DDP5.1.H.265-GRP.mkv</span> →
             <span className="mono"> North Harbor S03E05</span>
@@ -428,7 +428,7 @@ function AiTab({ settings, setField, persist, saving, presets }) {
         <div className="mt-3 divide-y divide-black/[0.05]">
           <SwitchRow
             title="启用 AI 清洗"
-            desc="每个任务会先调用一次模型（本地模型延迟通常 &lt; 2s）"
+            desc="按需触发，本地解析已经可信的文件不会调用模型"
             checked={a.enabled}
             onChange={(v) => {
               setField('ai', 'enabled', v);
@@ -438,6 +438,30 @@ function AiTab({ settings, setField, persist, saving, presets }) {
         </div>
 
         <div className={cx('mt-1 space-y-3.5 transition-opacity', !a.enabled && 'pointer-events-none opacity-45')}>
+          <Field
+            label="触发阈值"
+            hint="本地解析置信度低于该值才调用模型；0 表示每次调用，1 表示只要取出片名就不调用。"
+          >
+            <Input
+              type="number"
+              step="0.05"
+              min="0"
+              max="1"
+              value={a.minParseConfidence ?? 0.7}
+              onChange={(e) =>
+                setField('ai', 'minParseConfidence', e.target.value === '' ? '' : Number(e.target.value))
+              }
+              onBlur={() => {
+                if (a.minParseConfidence === '') {
+                  const next = { ...a, minParseConfidence: 0.7 };
+                  setField('ai', 'minParseConfidence', 0.7);
+                  persist('ai', next);
+                  return;
+                }
+                persist('ai');
+              }}
+            />
+          </Field>
           <Field label="服务地址" hint="llama.cpp: http://192.168.1.10:8080/v1 ；Ollama: http://192.168.1.10:11434/v1">
             <Input
               value={a.baseUrl}

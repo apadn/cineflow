@@ -66,6 +66,8 @@ export const DEFAULTS = {
     maxTokens: 512,
     prompt: '',
     useForParsing: true,
+    // 本地解析置信度达到该值就不再调模型；低于则交给 AI 清洗
+    minParseConfidence: 0.7,
   },
   paths: {
     watch: [],

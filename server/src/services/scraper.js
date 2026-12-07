@@ -74,6 +74,17 @@ export function mergeAiMedia(guess, aiMedia) {
   };
 }
 
+/**
+ * 本地解析是否已经足够可信：片名非空且置信度不低于设置阈值。
+ * 达标就不调模型，只有解析失败或置信度偏低时才走 AI 清洗。
+ */
+export function localParseEnough(guess, raw = settings().ai.minParseConfidence) {
+  if (!guess?.title) return false;
+  const n = raw === '' || raw === null || raw === undefined ? NaN : Number(raw);
+  const threshold = Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0.7;
+  return (Number(guess.confidence) || 0) >= threshold;
+}
+
 const ZH_LANGS = new Set(['zh', 'cn', 'yue', 'bo']);
 const ZH_COUNTRIES = new Set(['CN', 'HK', 'TW', 'SG']);
 const JPKR_LANGS = new Set(['ja', 'ko']);
@@ -176,7 +187,8 @@ export async function identify(fileName, { useAi = true, mediaTypeHint = 'auto' 
   const guess = parseReleaseName(fileName, { hintType: mediaTypeHint });
   let aiResult = null;
   let media = guess;
-  if (useAi && aiConfigured()) {
+  const needAi = !localParseEnough(guess);
+  if (useAi && aiConfigured() && needAi) {
     try {
       const r = await preParse(fileName, guess);
       if (r?.ok) {
@@ -408,30 +420,37 @@ export async function processTask(taskId, { override = null } = {}) {
     let media = { ...guess, specs: guess.specs };
     let aiUsed = false;
 
+    step(
+      taskId,
+      `本地解析：${guess.title ? `《${guess.title}》` : '未取出片名'}${
+        guess.year ? ` (${guess.year})` : ''
+      } · ${
+        guess.mediaType === 'tv' ? `S${guess.season || 1}E${guess.episode ?? '?'}` : '电影'
+      }`
+    );
+
+    const needAi = !localParseEnough(guess, s.ai.minParseConfidence);
     if (aiConfigured() && s.ai.useForParsing !== false) {
-      step(taskId, 'AI 初级清洗文件名…', 'info', { stage: 'ai', progress: 10 });
-      try {
-        const r = await preParse(task.source_name, guess);
-        if (r?.ok) {
-          aiUsed = true;
-          media = mergeAiMedia(guess, r.media);
-          step(taskId, `AI 识别为《${media.title}》${media.year ? ` (${media.year})` : ''}`, 'info');
-        } else if (r) {
-          step(taskId, `AI 解析不可用：${r.reason}，使用本地解析`, 'warn');
+      if (!needAi) {
+        step(taskId, `本地置信度 ${Math.round((guess.confidence || 0) * 100)}% 已达阈值，跳过 AI`);
+      } else {
+        step(taskId, '本地解析置信度偏低，交给 AI 清洗…', 'info', { stage: 'ai', progress: 10 });
+        try {
+          const r = await preParse(task.source_name, guess);
+          if (r?.ok) {
+            aiUsed = true;
+            media = mergeAiMedia(guess, r.media);
+            step(taskId, `AI 识别为《${media.title}》${media.year ? ` (${media.year})` : ''}`, 'info');
+          } else if (r) {
+            step(taskId, `AI 解析不可用：${r.reason}，使用本地解析`, 'warn');
+          }
+        } catch (err) {
+          step(taskId, `AI 服务异常：${err.message}，使用本地解析`, 'warn');
         }
-      } catch (err) {
-        step(taskId, `AI 服务异常：${err.message}，使用本地解析`, 'warn');
       }
     }
 
     if (!media.title) throw new Error('无法从文件名解析出片名，请手动指定');
-
-    step(
-      taskId,
-      `本地解析：《${guess.title}》${guess.year ? ` (${guess.year})` : ''} · ${
-        guess.mediaType === 'tv' ? `S${guess.season || 1}E${guess.episode ?? '?'}` : '电影'
-      }`
-    );
 
     /* ---------------- 2. TMDB 匹配 ---------------- */
     let details = null;
