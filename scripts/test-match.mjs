@@ -1,6 +1,7 @@
 import assert from 'node:assert';
 import { restoreSequel, mergeAiMedia, findMatchWithRetry } from '../server/src/services/scraper.js';
 import { scoreCandidate, zhTitles } from '../server/src/services/tmdb.js';
+import { similarity } from '../server/src/lib/util.js';
 
 let pass = 0;
 let fail = 0;
@@ -62,6 +63,20 @@ check(
   () => scoreCandidate(candidate({ year: null }), { title: 'Mist City', year: null }),
   (s) => s > 0.7
 );
+
+console.log('— 短缩写不靠子串包含碰瓷长片名 —');
+check('SPL 与 Splash! 2004 相似度低', () => similarity('SPL', 'Splash! 2004'), (s) => s < 0.5);
+check(
+  'SPL 不会被判成 Splash! 2004',
+  () =>
+    scoreCandidate(candidate({ title: 'Splash! 2004', originalTitle: 'Splash! 2004', year: 2005, voteCount: 200, popularity: 40 }), {
+      title: 'SPL',
+      year: 2005,
+    }),
+  (s) => s < 0.62
+);
+check('续集仍高相似', () => similarity('Mist City', 'Mist City 2'), (s) => s >= 0.9);
+check('中文续集仍高相似', () => similarity('杀破狼', '杀破狼2'), (s) => s >= 0.85);
 
 console.log('— 中文别名参与打分 —');
 check(

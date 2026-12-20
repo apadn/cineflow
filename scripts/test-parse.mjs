@@ -63,6 +63,30 @@ for (const [name, title, season, episode] of seCases) {
   }
 }
 
+/* 中文片名写在方括号里：不能被当作组名标签清掉 */
+const bracketCases = [
+  ['[kkapik.com].[杀破狼]SPL.2005.BluRay.1080p.2Audio.DTS-HD.MA.5.1.x265.10bit-ALT.mkv', '杀破狼', 'SPL', 2005],
+  ['[人人影视][杀破狼]SPL.2005.1080p.mkv', '杀破狼', 'SPL', 2005],
+  ['【杀破狼】SPL.2005.1080p.mkv', '杀破狼', 'SPL', 2005],
+  ['[阳光电影www.ygdy8.com]杀破狼.2005.BluRay.1080p.mkv', '杀破狼', null, 2005],
+  ['[天堂电影院].1988.1080p.BluRay.mkv', '天堂电影院', null, 1988],
+];
+for (const [name, title, titleAlt, year] of bracketCases) {
+  const g = parseReleaseName(name);
+  console.log(`括号片名: ${name}\n  → title="${g.title}" titleAlt=${g.titleAlt} year=${g.year} conf=${g.confidence.toFixed(2)}`);
+  if (g.title !== title || (g.titleAlt || null) !== titleAlt || g.year !== year) {
+    failed++;
+    console.log(`  ✗ 期望 title="${title}" titleAlt=${titleAlt} year=${year}`);
+  }
+}
+
+/* 纯缩写片名降低置信度，交给 AI 复核 */
+const acronym = parseReleaseName('SPL.2005.BluRay.1080p.x264-ALT.mkv');
+if (!(acronym.confidence < 0.7)) {
+  failed++;
+  console.log(`  ✗ 缩写片名置信度过高: ${acronym.confidence}`);
+}
+
 /* 模板变量渲染 */
 const ctx = { title: 'Test', year: 2024, season: 2, episode: 7, episodeTitle: 'The End', resolution: '2160p' };
 const r1 = renderTemplate('${title} - S${season:02}E${episode:02} - ${episodeTitle}', ctx);

@@ -64,7 +64,9 @@ export function similarity(a, b) {
   const base = 1 - dist / Math.max(x.length, y.length);
   if (x.includes(y) || y.includes(x)) {
     const ratio = Math.min(x.length, y.length) / Math.max(x.length, y.length);
-    return Math.min(1, Math.max(base, 0.72 + 0.28 * ratio));
+    // 短串只占长串一半以下（SPL ⊂ Splash! 2004）属于偶然包含，不给包含加分
+    if (ratio < 0.5) return base;
+    return Math.min(1, Math.max(base, 0.7 + 0.28 * ratio));
   }
   return Math.max(0, base);
 }

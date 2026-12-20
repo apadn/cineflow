@@ -68,6 +68,7 @@ export function mergeAiMedia(guess, aiMedia) {
     mediaType,
     specs: guess.specs,
     title: restoreSequel(aiMedia.title, guess.title),
+    titleAlt: aiMedia.titleAlt || guess.titleAlt || null,
     year: year || guess.year || null,
     season: isTv ? Number(aiMedia.season) || Number(guess.season) || 1 : null,
     episode: isTv ? Number(aiMedia.episode) || Number(guess.episode) || null : null,
@@ -227,7 +228,7 @@ export async function identify(fileName, { useAi = true, mediaTypeHint = 'auto' 
 
 /** 片名可能中英混排（"北岸 North Shore"），拆成多个查询变体提高命中率 */
 function buildQueries(media) {
-  const raw = [media.title, media.originalTitle].filter(Boolean);
+  const raw = [media.title, media.originalTitle, media.titleAlt].filter(Boolean);
   const out = new Set();
   for (const t of raw) {
     out.add(t);

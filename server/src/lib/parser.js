@@ -23,6 +23,23 @@ const BOUNDARY_TOKENS = [
 const NOISE_WORDS =
   /(完整版|未删减|导演剪辑|加长版|高清|中字|中文字幕|简繁|简日|繁日|双语|国语|粤语|日语|内封|内嵌|外挂|收藏版|修复版|重制版|蓝光|高清版|无水印|去水印)/g;
 
+const CJK_RE = /[\u3400-\u9fff\uf900-\ufaff]/;
+
+/** 括号里出现这些词说明是站点 / 字幕组 / 规格标签，不是片名 */
+const BRACKET_TAG_RE =
+  /(字幕组?|字幕社|影视|电影天堂|电影网|飘花|飘零|阳光电影|人人影视|翻译|翻譯|压制|壓制|制作|发布|發布|资源|資源|论坛|論壇|官网|官網|下载|下載|网站|網站|频道|頻道|迅雷|磁力|高清|蓝光|藍光|中字|双字|雙字|双语|雙語|国语|國語|粤语|粵語|简体|繁体|簡體|繁體|简繁|繁简|内嵌|內嵌|外挂|外掛|修复版|修復版|重制版|重製版|加长版|加長版|未删减|未刪減|完整版|收藏版|典藏版|导演剪辑|導演剪輯|预告|預告|花絮|特辑|特輯|www\.|https?:|\.(?:com|net|org|cn|tv|cc|me|info|xyz|top|vip)\b|\b(?:1080p?|2160p?|720p?|4k|uhd|hdr|x264|x265|hevc|bluray|web-?dl)\b)/i;
+
+/** 提取方括号 / 书名号里的中文片名：「[kkapik.com].[杀破狼]SPL」里的「杀破狼」 */
+function extractBracketTitles(text) {
+  const out = [];
+  for (const m of String(text || '').matchAll(/[[【〔]([^\]】〕]{1,60})[\]】〕]/g)) {
+    const inner = m[1].trim();
+    if (!inner || !CJK_RE.test(inner) || BRACKET_TAG_RE.test(inner)) continue;
+    if (!out.includes(inner)) out.push(inner);
+  }
+  return out;
+}
+
 const SPEC = {
   // 覆盖 2160p / 4K / UHD / 1920x1080 这类宽高写法（国配、动漫组常用）
   resolution:
@@ -253,6 +270,24 @@ export function parseReleaseName(rawName, { hintType = 'auto' } = {}) {
   // 中文资源常用 "剧名 - 01" 形式，去掉末尾多余分隔
   title = title.replace(/[\s._-]*\b(?:E|EP)\d{1,3}$/i, '').trim();
 
+  // 中文片名写在方括号里（[杀破狼]SPL、[kkapik.com].[杀破狼]SPL）：
+  // 括号清洗后只剩英文缩写，这时以括号里的中文名为主片名，英文留作 titleAlt 检索
+  const bracketTitles = extractBracketTitles(baseRaw);
+  let titleAlt = null;
+  if (bracketTitles.length && (!title || !CJK_RE.test(title))) {
+    const zh = bracketTitles[0];
+    // 清洗后的英文名只留真正的英文片名，落进规格 / 年份的残渣不算别名
+    const altValid =
+      title &&
+      title !== zh &&
+      /[A-Za-z]/.test(title) &&
+      !/(1080[pi]?|2160p?|720p?|480p|4k|uhd|blu-?ray|web-?dl|web-?rip|hdtv|dvdrip|bdrip|remux|x264|x265|h\.?264|h\.?265|hevc|aac|dts|ddp|[0-9]{3,4}x[0-9]{3,4}|10bit|8bit)\b/i.test(
+        title
+      );
+    if (altValid) titleAlt = title;
+    title = zh;
+  }
+
   // 判断剧集类型
   let mediaType = 'movie';
   if (hintType === 'movie' || hintType === 'tv') mediaType = hintType;
@@ -270,17 +305,20 @@ export function parseReleaseName(rawName, { hintType = 'auto' } = {}) {
     if (candidate && candidate.length > 1 && candidate.length < 60) episodeTitle = candidate;
   }
 
+  // 片名只剩 1-4 位大写缩写（SPL / HD / DTS 这类）多半是标签残留，降置信度交给 AI 复核
+  const acronymPenalty = /^[A-Z0-9]{1,4}$/.test(title) ? 0.2 : 0;
   const confidence =
-    (title ? 0.5 : 0) + (year ? 0.2 : 0) + (ep || seasonMark ? 0.2 : 0) + (title.length > 2 ? 0.1 : 0);
+    (title ? 0.5 : 0) + (year ? 0.2 : 0) + (ep || seasonMark ? 0.2 : 0) + (title.length > 2 ? 0.1 : 0) - acronymPenalty;
 
   return {
     title,
+    titleAlt,
     year: year || null,
     mediaType,
     season: seasonMark?.season ?? (ep ? ep.season : null),
     episode: ep ? ep.episode : null,
     episodeTitle,
-    confidence: Math.min(1, confidence),
+    confidence: Math.min(1, Math.max(0, confidence)),
     specs,
     origin: 'parser',
   };
