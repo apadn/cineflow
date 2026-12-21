@@ -58,17 +58,38 @@ export function restoreSequel(aiTitle, guessTitle) {
  * - 模型没填 year（或填了非 4 位）时用文件名里的年份，年份缺失会让同名片匹配失控
  * - 模型漏判剧集、漏填季集时用文件名里的 SxxExx 补，没写第几季按第一季
  */
+const CJK_RE = /[\u3400-\u9fff\uf900-\ufaff]/;
+
 export function mergeAiMedia(guess, aiMedia) {
   const year = Number(aiMedia.year) >= 1900 && Number(aiMedia.year) <= 2035 ? Number(aiMedia.year) : null;
   const guessIsTv = guess.mediaType === 'tv' && (guess.episode != null || guess.season != null);
-  const mediaType = aiMedia.mediaType === 'movie' && guessIsTv ? 'tv' : aiMedia.mediaType;
+  // 文件名没有任何季集标记、模型却判成剧集：多半是把同名电影认成剧了，先按电影搜，电影找不到还会回退剧集
+  const aiTvNoEpisode =
+    aiMedia.mediaType === 'tv' &&
+    aiMedia.episode == null &&
+    guess.mediaType === 'movie' &&
+    guess.episode == null &&
+    guess.season == null;
+  const mediaType =
+    aiMedia.mediaType === 'movie' && guessIsTv ? 'tv' : aiTvNoEpisode ? 'movie' : aiMedia.mediaType;
   const isTv = mediaType === 'tv';
+
+  let title = restoreSequel(aiMedia.title, guess.title);
+  let titleAlt = aiMedia.titleAlt || guess.titleAlt || null;
+  if (!CJK_RE.test(title) && guess.title && CJK_RE.test(guess.title)) {
+    // AI 只给英文名、本地解析取到中文名时，中文作主标题，英文留作备选查询
+    if (title && title !== guess.title) titleAlt = title;
+    title = guess.title;
+  } else if (!CJK_RE.test(title) && titleAlt && CJK_RE.test(titleAlt)) {
+    [title, titleAlt] = [titleAlt, title];
+  }
+
   return {
     ...aiMedia,
     mediaType,
     specs: guess.specs,
-    title: restoreSequel(aiMedia.title, guess.title),
-    titleAlt: aiMedia.titleAlt || guess.titleAlt || null,
+    title,
+    titleAlt: titleAlt || null,
     year: year || guess.year || null,
     season: isTv ? Number(aiMedia.season) || Number(guess.season) || 1 : null,
     episode: isTv ? Number(aiMedia.episode) || Number(guess.episode) || null : null,

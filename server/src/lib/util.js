@@ -54,6 +54,9 @@ function levenshtein(a, b) {
   return prev[b.length];
 }
 
+/** 续集 / 分部后缀：2、II、Part 2、Season 2 这类才是同一片的续作，普通词缀不算 */
+const SEQUEL_SUFFIX = /^(?:\d{1,2}|[ivx]{1,4}|part(?:[ivx]{1,4}|\d{1,2})|pt\d{1,2}|season\d{1,2})$/;
+
 /** 0 ~ 1 的相似度，兼顾子串包含与编辑距离 */
 export function similarity(a, b) {
   const x = normalizeForMatch(a);
@@ -61,14 +64,19 @@ export function similarity(a, b) {
   if (!x || !y) return 0;
   if (x === y) return 1;
   const dist = levenshtein(x, y);
-  const base = 1 - dist / Math.max(x.length, y.length);
+  const base = Math.max(0, 1 - dist / Math.max(x.length, y.length));
   if (x.includes(y) || y.includes(x)) {
-    const ratio = Math.min(x.length, y.length) / Math.max(x.length, y.length);
-    // 短串只占长串一半以下（SPL ⊂ Splash! 2004）属于偶然包含，不给包含加分
-    if (ratio < 0.5) return base;
-    return Math.min(1, Math.max(base, 0.7 + 0.28 * ratio));
+    const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+    const ratio = short.length / long.length;
+    const extra = long.startsWith(short) ? long.slice(short.length) : '';
+    // 只有带续集编号/分部后缀的包含关系才算同一片（Mist City ⊂ Mist City 2）；
+    // 「激战」⊂「激战奇轮」这类只是碰巧同名开头，不能给包含加分
+    if (ratio >= 0.6 && SEQUEL_SUFFIX.test(extra)) {
+      return Math.min(1, Math.max(base, 0.7 + 0.28 * ratio));
+    }
+    return base * 0.9;
   }
-  return Math.max(0, base);
+  return base;
 }
 
 export function xmlEscape(str) {

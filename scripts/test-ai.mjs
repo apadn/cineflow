@@ -189,5 +189,14 @@ check('自定义要求被追加', withCustom.user.includes('补充要求') && wi
 check('追加不破坏内置格式', withCustom.user.includes('"title":"","titleAlt":null'));
 check('默认提示词含 titleAlt 字段', DEFAULT_PROMPT.includes('titleAlt'));
 
+eq(
+  '模型把中英文放反时纠正为中文主标题',
+  (() => {
+    const r = normalizeAiResult({ title: 'Fire of Conscience', titleAlt: '火龙对决', year: 2010, mediaType: 'movie' });
+    return [r.title, r.titleAlt];
+  })(),
+  ['火龙对决', 'Fire of Conscience']
+);
+
 console.log(`\n结果：${pass} 通过，${fail} 失败\n`);
 process.exit(fail ? 1 : 0);

@@ -72,7 +72,16 @@ export async function search(mediaType, query, { year } = {}) {
       const data = await api(endpoint, params, { language: lang });
       for (const item of data.results || []) {
         const norm = normalizeResult(item, mediaType);
-        if (!seen.has(norm.tmdbId)) seen.set(norm.tmdbId, norm);
+        const hit = seen.get(norm.tmdbId);
+        if (!hit) {
+          seen.set(norm.tmdbId, norm);
+        } else {
+          // 另一语言的标题并入别名：zh-CN 结果常常只有中文名，英文查询就靠它打分
+          const extra = [norm.title, norm.originalTitle].filter(
+            (t) => t && t !== hit.title && t !== hit.originalTitle
+          );
+          if (extra.length) hit.aliases = [...new Set([...(hit.aliases || []), ...extra])];
+        }
       }
     } catch (err) {
       if (lang === languages[languages.length - 1]) throw err;
@@ -187,7 +196,7 @@ export async function localizeCandidates(list, limit = 6) {
         const data = await api(endpoint, { append_to_response: 'alternative_titles,translations' });
         const zh = zhTitles(data, c.mediaType);
         if (zh.length) {
-          c.aliases = zh;
+          c.aliases = [...new Set([...(c.aliases || []), ...zh])];
           c.titleZh = zh[0];
           if (!hasCJK(c.title)) c.displayTitle = zh[0];
         }

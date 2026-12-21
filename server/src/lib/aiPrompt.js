@@ -285,6 +285,10 @@ export function normalizeAiResult(raw, guess = {}) {
   if (title.length > 120) return null;
   if (!/[\p{L}\p{N}]/u.test(title)) return null;
   if (titleAlt && titleAlt.toLowerCase() === title.toLowerCase()) titleAlt = null;
+  // 提示词要求中文作主标题；模型反向输出时纠正（title 英文、titleAlt 中文）
+  if (titleAlt && !/[\u3400-\u9fff\uf900-\ufaff]/.test(title) && /[\u3400-\u9fff\uf900-\ufaff]/.test(titleAlt)) {
+    [title, titleAlt] = [titleAlt, title];
+  }
 
   return {
     title,

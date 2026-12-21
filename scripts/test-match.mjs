@@ -143,5 +143,56 @@ const tvLock = await (async () => {
 check('带集数时只按剧集搜', () => tvLock.types.every((t) => t === 'tv'), true);
 check('匹配结果是剧集', () => tvLock.best?.mediaType, 'tv');
 
+console.log('— 中文片名不丢、同名开头不算续集 —');
+check('激战与激战奇轮只是同名开头', () => similarity('激战', '激战奇轮'), (s) => s < 0.5);
+check(
+  '激战不会被判成激战奇轮',
+  () =>
+    scoreCandidate(candidate({ title: '激战奇轮', originalTitle: '激战奇轮', year: 2013, voteCount: 20, popularity: 5 }), {
+      title: '激战',
+      year: 2013,
+    }),
+  (s) => s < 0.62
+);
+const fireLocal = {
+  title: '火龙对决',
+  titleAlt: 'Fire of Conscience',
+  year: 2010,
+  mediaType: 'movie',
+  season: null,
+  episode: null,
+  specs: {},
+};
+const fireAi = { title: 'Fire of Conscience', titleAlt: null, year: 2010, mediaType: 'movie', season: null, episode: null };
+check('AI 只给英文名时保留本地中文主标题', () => mergeAiMedia(fireLocal, fireAi).title, '火龙对决');
+check('英文名留作备选查询', () => mergeAiMedia(fireLocal, fireAi).titleAlt, 'Fire of Conscience');
+check('英文查询靠别名也能打分', () =>
+  scoreCandidate(
+    candidate({ title: '火龙对决', originalTitle: '火龙对决', year: 2010, aliases: ['Fire of Conscience'] }),
+    { title: 'Fire of Conscience', year: 2010 }
+  ),
+  (s) => s > 0.9
+);
+const battleLocal = { title: '激战', titleAlt: 'Unbeatable', year: 2013, mediaType: 'movie', season: null, episode: null, specs: {} };
+const battleAi = { title: '激战', titleAlt: 'Unbeatable', year: 2013, mediaType: 'tv', season: 1, episode: null };
+check('无季集标记被 AI 判成剧集时按电影搜', () => mergeAiMedia(battleLocal, battleAi).mediaType, 'movie');
+const battleMatch = await (async () => {
+  const calls = [];
+  const fakeSearch = async (type, q) => {
+    calls.push(`${type}:${q}`);
+    if (type === 'movie' && q === '激战') {
+      return [{ ...candidate({ tmdbId: 213015, title: '激战', originalTitle: '激战', year: 2013, voteCount: 200, popularity: 20 }) }];
+    }
+    if (type === 'tv' && q === '激战') {
+      return [{ ...candidate({ tmdbId: 211230, title: '激战奇轮', originalTitle: 'Battle Disc', year: 2013, voteCount: 20, popularity: 5 }) }];
+    }
+    return [];
+  };
+  const r = await findMatchWithRetry(mergeAiMedia(battleLocal, battleAi), 0.62, { searchFn: fakeSearch, retries: 0 });
+  return { calls, best: r.best };
+})();
+check('激战先按电影搜且命中电影', () => battleMatch.calls[0], 'movie:激战');
+check('激战匹配到《激战》而非《激战奇轮》', () => battleMatch.best?.title, '激战');
+
 console.log(`\n结果：通过 ${pass} 项，失败 ${fail} 项`);
 process.exit(fail ? 1 : 0);
